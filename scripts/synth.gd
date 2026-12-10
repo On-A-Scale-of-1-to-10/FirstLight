@@ -86,6 +86,7 @@ var _mlp := 0.0
 var _wh_t := 9.0
 var _wh_lp := 0.0
 var _wh_amt := 1.0
+var _wh_len := 0.4
 var _sp_t := 9.0
 var _sp_lp := 0.0
 var _sp_amt := 0.0
@@ -132,9 +133,10 @@ func is_tuning() -> bool:
 	return _static > 0.2
 
 
-func whoosh(amount := 1.0) -> void:
+func whoosh(amount := 1.0, length := 0.4) -> void:
 	_wh_t = 0.0
 	_wh_amt = amount
+	_wh_len = length
 
 
 func splash(amount := 0.5) -> void:
@@ -306,9 +308,9 @@ func _birds(inv: float, wait_min: float, wait_max: float) -> float:
 
 func _fx(inv: float) -> float:
 	var s := 0.0
-	if _wh_t < 0.4:
-		var k := _wh_t / 0.4
-		_wh_lp += (0.02 + 0.3 * sin(PI * k)) * ((randf() * 2.0 - 1.0) - _wh_lp)
+	if _wh_t < _wh_len:
+		var k := _wh_t / _wh_len
+		_wh_lp += (0.015 + 0.18 * sin(PI * k)) * ((randf() * 2.0 - 1.0) - _wh_lp)
 		s += _wh_lp * sin(PI * k) * 0.45 * _wh_amt
 		_wh_t += inv
 	if _sp_t < 0.5:

@@ -32,9 +32,17 @@ committing to an art pipeline.
 pull (let go at 25–30 s). The score becomes `calm`, which widens the casting
 timing window and the hook-set window at the stream. A good shot gives steady hands.
 
-**The cast** (`stream.gd::_st_backcast / _release_cast`). Hold to start the backcast.
-The line unrolls behind you over 0.8 s. At the moment it straightens you hear a soft
-tick and see a glint; let go then. Early = tailing loop (short, piled line). Very early =
+**The creek is isometric.** The simulation runs in flat world coordinates (x downstream,
+y across, z height). Everything is drawn through `P()` / `P3()`, a 2:1 isometric
+projection, so the river runs diagonally across the screen and the fly line arcs through
+real 3D space. Its shadow on the water shows how high it is.
+
+**The cast** (`stream.gd::_st_backcast / _release_cast / _st_forward / _st_laydown`) is slow
+and flowing. Hold Space: the rod sweeps up over about 1.7 s, the line peels off the water and
+unrolls behind you. At the moment it straightens you hear a soft tick and see a glint; let go.
+The forward loop unrolls over 1.4 s and the line settles onto the water, the fly touching first.
+In the middle of a drift, holding Space picks the line up straight into the next backcast.
+A quick tap just retrieves. Early = tailing loop (short, piled line). Very early =
 the rod never loaded. Late = the line sags and slaps the water, which spooks fish.
 Landing right on a fish's head spooks it too, so lead it by a rod length upstream.
 
