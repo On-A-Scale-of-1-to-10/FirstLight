@@ -41,7 +41,7 @@ func _process(delta: float) -> void:
 		p["p"] += Vector2(-SPEED * 0.6 - 10.0, -6.0) * delta
 	puffs = puffs.filter(func(p): return p["t"] < 1.2)
 	if time > DURATION:
-		done.emit("stream")
+		done.emit("map")
 	fg.queue_redraw()
 
 
@@ -118,8 +118,8 @@ func _draw_fg() -> void:
 		ci.draw_rect(Rect2(sx + 30, 186, 2, 18), Color(0.25, 0.18, 0.12))
 		ci.draw_rect(Rect2(sx, 168, 62, 20), Color(0.36, 0.24, 0.14))
 		ci.draw_rect(Rect2(sx + 1, 169, 60, 18), Color(0.85, 0.75, 0.55), false, 1.0)
-		PixelFont.draw(ci, Vector2(sx + 7, 171), "CEDAR FORK", Color(0.95, 0.88, 0.7), 1, false)
-		PixelFont.draw(ci, Vector2(sx + 7, 179), "CREEK  >", Color(0.95, 0.88, 0.7), 1, false)
+		PixelFont.draw(ci, Vector2(sx + 7, 171), "TROUT WATER", Color(0.95, 0.88, 0.7), 1, false)
+		PixelFont.draw(ci, Vector2(sx + 7, 179), "NEXT RIGHT >", Color(0.95, 0.88, 0.7), 1, false)
 
 	_draw_radio(ci)
 

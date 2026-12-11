@@ -7,11 +7,12 @@ const SCENES := {
 	"title": preload("res://scenes/title.gd"),
 	"morning": preload("res://scenes/morning.gd"),
 	"drive": preload("res://scenes/drive.gd"),
+	"map": preload("res://scenes/map.gd"),
 	"stream": preload("res://scenes/stream.gd"),
 }
 
 var synth: Synth
-var state := {"calm": 0.6, "espresso": -1.0, "fish": []}
+var state := {"calm": 0.6, "espresso": -1.0, "fish": [], "river": 0, "spot": 0}
 
 var world: Node2D
 var fade: ColorRect
@@ -57,6 +58,10 @@ func _ready() -> void:
 		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('scene') || ''")
 		if q is String and SCENES.has(q):
 			start = q
+		for key in ["river", "spot"]:
+			var v = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
+			if v is String and v.is_valid_int():
+				state[key] = int(v)
 	goto(start)
 
 
@@ -90,7 +95,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1: goto("title")
 			KEY_F2: goto("morning")
 			KEY_F3: goto("drive")
-			KEY_F4: goto("stream")
+			KEY_F4: goto("map")
+			KEY_F5: goto("stream")
 
 
 func _setup_input() -> void:
@@ -100,6 +106,13 @@ func _setup_input() -> void:
 	_action("up", [KEY_W, KEY_UP])
 	_action("down", [KEY_S, KEY_DOWN])
 	_action("hints", [KEY_H])
+	_action("back", [KEY_ESCAPE, KEY_M])
+	_action("aim_up_stream", [KEY_Q])
+	_action("aim_down_stream", [KEY_E])
+	_action("rig1", [KEY_1])
+	_action("rig2", [KEY_2])
+	_action("rig3", [KEY_3])
+	_action("rig_next", [KEY_TAB])
 
 
 func _action(action_name: String, keys: Array, mouse_button: int = -1) -> void:

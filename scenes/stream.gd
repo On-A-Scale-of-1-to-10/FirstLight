@@ -1,68 +1,69 @@
 extends GameScene
-## The creek, as an isometric diorama.
+## A named spot on a real river, as a walkable isometric diorama.
 ##
-## Simulation lives in flat "world" coordinates: x runs downstream, y runs
-## across the creek (far bank -> near bank), z is height. Everything is drawn
-## through P() / P3(), a 2:1 isometric projection, so the river runs diagonally
-## from the upper left to the lower right and the fly line can arc through the air.
+## World space: x runs downstream along the reach, y runs across the river
+## (far bank -> near bank), z is height. P() projects to the screen (2:1 iso)
+## relative to a camera that follows the angler along the near bank.
 ##
-## CAST:  aim with mouse / arrows. Hold SPACE: the rod sweeps up slowly and the
-##        line lifts off the water and unrolls behind you. Let go as it
-##        straightens (soft tick + glint). The forward cast unrolls and the line
-##        settles onto the water, the fly first.
-## MEND:  each point of the line drifts with the current under it; the fast
-##        tongue bellies the line and drags the fly. A / LEFT mends upstream,
-##        D / RIGHT downstream.
-## TAKE:  a drag-free drift over a fish gets a rise. Wait a beat, then lift.
+## Three methods, each suited to different water (see Rivers.SUIT):
+##  DRY FLY   - cast, mend for a drag-free drift, wait a beat on the rise.
+##              Watch for refusals (a small bulge, no take).
+##  STREAMER  - cast across, tap SPACE to strip. Fish follow a moving fly and
+##              eat on the pause. Strip-set (tap) on the thump.
+##  EURO NYMPH- short lob upstream. Lead the flies with the rod tip (A/D):
+##              too far ahead drags them off the bottom, behind leaves slack
+##              and you can't see the sighter twitch. Set on the twitch.
 
-enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, RISE, FIGHT, LANDED, RELEASE, PICKUP }
+enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP }
 
-# --- isometric projection
 const A := 0.85
 const OX := 182.9
 const OY := 37.0
-
 const WATER_TOP := 64.0
 const WATER_BOT := 204.0
 const BANK_FAR_Z := 6.0
 const BANK_NEAR_Z := 3.0
 const N := 22
-const BACK_TIME := 1.7     # slow, gentle lift and backcast
+const BACK_TIME := 1.7
 const FWD_TIME := 1.4
-const MAX_CAST := 230.0
-const FLY_W := 0.25
 const ROD := 30.0
 const E_READY := 0.75
-const E_TOP := 1.78        # rod drifts just past vertical on the backcast
-const E_STOP := 0.6        # forward stop
-const E_FISH := 0.42       # fishing the drift
-
-const SPECIES := [
-	{"name": "BROWN TROUT", "back": Color(0.36, 0.30, 0.16), "side": Color(0.80, 0.62, 0.30), "belly": Color(0.97, 0.86, 0.56),
-	 "stripe": Color(0, 0, 0, 0), "spot": Color(0.14, 0.08, 0.06), "spot2": Color(0.85, 0.25, 0.15), "slash": false},
-	{"name": "RAINBOW TROUT", "back": Color(0.28, 0.36, 0.32), "side": Color(0.62, 0.68, 0.64), "belly": Color(0.96, 0.95, 0.92),
-	 "stripe": Color(0.92, 0.45, 0.55, 0.8), "spot": Color(0.10, 0.10, 0.12), "spot2": Color(0, 0, 0, 0), "slash": false},
-	{"name": "BROOK TROUT", "back": Color(0.18, 0.24, 0.16), "side": Color(0.36, 0.42, 0.26), "belly": Color(0.96, 0.52, 0.25),
-	 "stripe": Color(0, 0, 0, 0), "spot": Color(0.88, 0.82, 0.52), "spot2": Color(0.92, 0.22, 0.28), "slash": false},
-	{"name": "CUTTHROAT TROUT", "back": Color(0.36, 0.36, 0.22), "side": Color(0.86, 0.72, 0.42), "belly": Color(0.96, 0.88, 0.70),
-	 "stripe": Color(0.92, 0.55, 0.42, 0.35), "spot": Color(0.10, 0.08, 0.06), "spot2": Color(0, 0, 0, 0), "slash": true},
-]
+const E_TOP := 1.78
+const E_STOP := 0.6
+const E_FISH := 0.42
+const E_NYMPH := 1.05
+const MAX_CAST := [220.0, 230.0, 80.0]
+const MIN_CAST := [30.0, 40.0, 22.0]
+const RIG_COL := [Color(0.98, 0.85, 0.55), Color(0.95, 0.55, 0.45), Color(0.60, 0.85, 0.95)]
+const WALK_SPEED := 45.0
 
 var state := S.READY
 var st_t := 0.0
 var calm := 0.6
-var angler := Vector2(240, 214)
-var hand2 := Vector2(242, 212)
-var hand3 := Vector3(242, 212, 17)
+var rig := 0
+var river: Dictionary
+var spot: Dictionary
+var env := "catskill"
+var reach := Reach.new()
+var water_tex: ImageTexture
+var cam := 0.0
+var walk_t := 0.0
+var walking := false
+var start_x := 300.0
+
+var angler := Vector2(300, 214)
+var hand2 := Vector2(302, 212)
+var hand3 := Vector3(302, 212, 17)
 var rod_dir2 := Vector2(0.2, -1.0).normalized()
 var elev := E_READY
 var elev_start := E_READY
 var tip3 := Vector3.ZERO
-var rod_tip := Vector2.ZERO          # ground position of the rod tip (sim anchor)
-var target := Vector2(250, 110)
+var rod_tip := Vector2.ZERO
+var target := Vector2(300, 120)
+var target_off := Vector2(-20, -90)
 var mouse_aim := false
 
-# line on the water (2D sim)
+# line on the water (dry + streamer)
 var pts := PackedVector2Array()
 var seg := 5.0
 var seg_max := 7.0
@@ -70,11 +71,25 @@ var mend_queue := 0.0
 var mend_cd := 0.0
 var lift := 0.0
 var drag_level := 0.0
+var fly_speed := 0.0
 var drift_t := 0.0
 var swing_t := 0.0
 var fly := Vector2.ZERO
+var fly_depth := 0.0
+# streamer
+var last_strip := -99.0
+var strips: Array = []
+var press_t := 0.0
+var holding := false
+var flash_t := 0.0
+# nymph
+var nym := Vector2.ZERO
+var nym_depth := 0.0
+var rod_angle := -PI * 0.5
+var gap := 6.0
+var twitch_t := 0.0
 
-# line in the air (3D, for the cast)
+# line in the air
 var air_pts := PackedVector3Array()
 var from_pts := PackedVector3Array()
 var fwd_end := PackedVector3Array()
@@ -94,16 +109,15 @@ var rings: Array = []
 var msg := ""
 var msg_t := 99.0
 var streaks: Array = []
+var sparkles: Array = []
 var mists: Array = []
-var trees: Array = []
-var tufts: Array = []
+var far_props: Array = []
+var near_props: Array = []
+var peaks: Array = []
 var fish: Array = []
-var rocks := [
-	{"p": Vector2(300, 134), "r": 7.0},
-	{"p": Vector2(150, 150), "r": 6.0},
-	{"p": Vector2(360, 96), "r": 5.0},
-]
 var rise_fish: Dictionary = {}
+var take_kind := ""
+var take_seen := true
 var fight: Dictionary = {}
 var caught: Dictionary = {}
 var catch_count := 0
@@ -116,37 +130,46 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.randomize()
-	calm = float(game_state().get("calm", 0.6))
+	var st := game_state()
+	calm = float(st.get("calm", 0.6))
+	var ri := int(st.get("river", 0))
+	river = Rivers.river(ri)
+	spot = Rivers.spot(ri, int(st.get("spot", 0)))
+	env = river["env"]
+	reach.build(spot, env, rng)
+	water_tex = reach.bake()
+	rig = int(spot["best"])
+	var sseg: Dictionary = reach.segs[clampi(int(spot.get("start", 0)), 0, reach.segs.size() - 1)]
+	start_x = clampf((sseg["x0"] + sseg["x1"]) * 0.5, 80.0, reach.length - 80.0)
+	angler.x = start_x
+	cam = angler.x - 250.0
+	_update_hand()
+
 	sky = make_sky(Rect2(0, 0, W, H), 0.55, sky_p)
 	(sky.material as ShaderMaterial).set_shader_parameter("sun_x", 0.84)
 	make_fg()
 	if synth():
 		synth().set_mode(Synth.Mode.CREEK)
-	for i in 170:
-		streaks.append({"p": Vector2(rng.randf_range(-200, 520), rng.randf_range(WATER_TOP + 2, WATER_BOT - 2))})
-	for i in 7:
-		mists.append({"p": Vector2(rng.randf_range(-150, 500), rng.randf_range(WATER_TOP + 6, WATER_BOT - 20)), "w": rng.randf_range(40, 80)})
-	for i in 190:
-		var ty := rng.randf_range(-26, 58)
-		trees.append({"p": Vector2(-380 + i * 5.0 + rng.randf_range(0, 8), ty), "h": rng.randf_range(22, 40) + (58.0 - ty) * 0.25})
-	trees.sort_custom(func(a, b): return a["p"].x + a["p"].y < b["p"].x + b["p"].y)
+	_gen_decor()
+	_gen_fish()
 	for i in 220:
-		tufts.append({"p": Vector2(rng.randf_range(-100, 520), rng.randf_range(WATER_BOT + 3, 420)), "h": rng.randf_range(2, 6), "bush": false})
-	for i in 16:
-		var bp := Vector2(rng.randf_range(-60, 420), rng.randf_range(WATER_BOT + 30, 400))
-		if bp.distance_to(angler) > 40.0:
-			tufts.append({"p": bp, "h": rng.randf_range(5, 9), "bush": true})
-	tufts.sort_custom(func(a, b): return a["p"].x + a["p"].y < b["p"].x + b["p"].y)
-	for i in 4:
-		fish.append(_new_fish())
+		streaks.append({"p": Vector2(cam + rng.randf_range(-260, 760), rng.randf_range(WATER_TOP + 2, WATER_BOT - 2))})
+	for i in 520:
+		var sx := rng.randf_range(-200, reach.length + 200)
+		var t := reach.type_at(sx)
+		if t == "riffle" or t == "pocket":
+			sparkles.append(Vector2(sx, rng.randf_range(WATER_TOP + 4, WATER_BOT - 4)))
+	for i in 10:
+		mists.append({"p": Vector2(cam + rng.randf_range(-260, 760), rng.randf_range(WATER_TOP + 6, WATER_BOT - 20)), "w": rng.randf_range(40, 80)})
 	_update_rod()
 	air_pts = _ready_line()
-	_say("CEDAR FORK. %d:%02d AM. BREATHE." % [6, 31], 4.0)
+	_say("%s  -  %s" % [spot["name"], river["name"]], 4.0)
 
 
 # ================================================================ projection
 func P(w: Vector2, z := 0.0) -> Vector2:
-	return Vector2(OX + (w.x - w.y) * A, OY + (w.x + w.y) * A * 0.5 - z * A).floor()
+	var x := w.x - cam
+	return Vector2(OX + (x - w.y) * A, OY + (x + w.y) * A * 0.5 - z * A).floor()
 
 
 func P3(v: Vector3) -> Vector2:
@@ -156,52 +179,104 @@ func P3(v: Vector3) -> Vector2:
 func unP(s: Vector2) -> Vector2:
 	var u := (s.x - OX) / A
 	var v := (s.y - OY) / (A * 0.5)
-	return Vector2((u + v) * 0.5, (v - u) * 0.5)
+	return Vector2((u + v) * 0.5 + cam, (v - u) * 0.5)
 
 
 func quad(ci: CanvasItem, a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([a, b, c, d]), col)
 
 
+func on_screen(s: Vector2, margin := 40.0) -> bool:
+	return s.x > -margin and s.x < W + margin and s.y > -margin and s.y < H + margin * 2.0
+
+
 # ===================================================================== world
 func current_at(p: Vector2) -> Vector2:
-	if p.y < WATER_TOP or p.y > WATER_BOT:
-		return Vector2.ZERO
-	var u := (p.y - WATER_TOP) / (WATER_BOT - WATER_TOP)
-	var s := (11.0 + 34.0 * exp(-pow((u - 0.56) / 0.18, 2.0))) * 1.0
-	s *= 0.4 + 0.6 * smoothstep(0.0, 0.1, u)
-	s *= 0.4 + 0.6 * (1.0 - smoothstep(0.88, 1.0, u))
-	s *= 0.9 + 0.1 * sin(p.x * 0.03 + time * 0.8 + u * 5.0)
-	for r in rocks:
-		var rp: Vector2 = r["p"]
-		var rr: float = r["r"]
-		var dx := p.x - rp.x
-		var dy := p.y - rp.y
-		if dx > -rr and dx < 55.0 and absf(dy) < rr + 5.0:
-			var k := (1.0 - clampf(dx / 55.0, 0.0, 1.0)) * (1.0 - absf(dy) / (rr + 5.0))
-			s *= 1.0 - 0.85 * k
-	return Vector2(s, 0.0)
+	return reach.current_at(p, time)
 
 
-func _new_fish() -> Dictionary:
-	var spots: Array = []
-	for r in rocks:
-		var rp: Vector2 = r["p"]
-		spots.append(rp + Vector2(10.0 + r["r"], rng.randf_range(-2, 2)))
-	spots.append(Vector2(rng.randf_range(80, 340), lerpf(WATER_TOP, WATER_BOT, 0.22)))
-	spots.append(Vector2(rng.randf_range(80, 340), lerpf(WATER_TOP, WATER_BOT, 0.34)))
-	spots.append(Vector2(rng.randf_range(100, 320), lerpf(WATER_TOP, WATER_BOT, 0.80)))
-	var p: Vector2 = spots[rng.randi() % spots.size()]
-	for f in fish:
-		if (f["p"] as Vector2).distance_to(p) < 20.0:
-			p += Vector2(rng.randf_range(30, 60), 0)
-	p.x = clampf(p.x, 60, 360)
-	return {"p": p, "spook": 0.0, "wary": 0.0, "size": rng.randf_range(0.55, 1.0), "ph": rng.randf() * TAU, "alpha": 0.0}
+func _gen_decor() -> void:
+	far_props.clear()
+	near_props.clear()
+	var x0 := -260.0
+	var x1 := reach.length + 260.0
+	var n := int((x1 - x0) / 5.0)
+	for i in n:
+		var px := x0 + i * 5.0 + rng.randf_range(0, 5)
+		match env:
+			"catskill":
+				var ty := rng.randf_range(-26, 58)
+				var kind := "pine" if rng.randf() < 0.35 else "hard"
+				far_props.append({"p": Vector2(px, ty), "k": kind, "h": rng.randf_range(20, 34) + (58.0 - ty) * 0.22})
+			"madison":
+				if rng.randf() < 0.55:
+					far_props.append({"p": Vector2(px, rng.randf_range(44, 60)), "k": "willow", "h": rng.randf_range(8, 14)})
+				if rng.randf() < 0.5:
+					far_props.append({"p": Vector2(px, rng.randf_range(-24, 44)), "k": "sage", "h": rng.randf_range(3, 5)})
+				if rng.randf() < 0.05:
+					far_props.append({"p": Vector2(px, rng.randf_range(10, 50)), "k": "cotton", "h": rng.randf_range(30, 42)})
+			"deschutes":
+				if rng.randf() < 0.18:
+					far_props.append({"p": Vector2(px, rng.randf_range(-16, 40)), "k": "juniper", "h": rng.randf_range(7, 12)})
+				if rng.randf() < 0.35:
+					far_props.append({"p": Vector2(px, rng.randf_range(48, 61)), "k": "alder", "h": rng.randf_range(14, 22)})
+				if rng.randf() < 0.4:
+					far_props.append({"p": Vector2(px, rng.randf_range(-20, 46)), "k": "sage", "h": rng.randf_range(3, 4)})
+	far_props.sort_custom(func(a, b): return a["p"].x + a["p"].y < b["p"].x + b["p"].y)
+	var m := int((x1 - x0) / 2.4)
+	for i in m:
+		var p := Vector2(x0 + i * 2.4 + rng.randf_range(0, 2.4), rng.randf_range(WATER_BOT + 3, 430))
+		near_props.append({"p": p, "k": "tuft", "h": rng.randf_range(2, 6)})
+	for i in int((x1 - x0) / 30.0):
+		var p := Vector2(rng.randf_range(x0, x1), rng.randf_range(WATER_BOT + 24, 420))
+		var k := "bush"
+		if env == "madison":
+			k = "sage"
+		elif env == "deschutes":
+			k = "sage" if rng.randf() < 0.7 else "alder"
+		near_props.append({"p": p, "k": k, "h": rng.randf_range(4, 9) if k != "alder" else rng.randf_range(16, 24)})
+	near_props.append({"p": Vector2(start_x - 26, 224), "k": "sign", "h": 12.0})
+	near_props.sort_custom(func(a, b): return a["p"].x + a["p"].y < b["p"].x + b["p"].y)
+	peaks.clear()
+	for i in 40:
+		peaks.append({"x": i * 46.0 + rng.randf_range(-10, 10), "h": rng.randf_range(40, 90), "w": rng.randf_range(34, 60)})
+
+
+func _gen_fish() -> void:
+	fish.clear()
+	var dens := {"riffle": 0.9, "run": 1.0, "pool": 1.1, "glassy": 0.8, "pocket": 1.1}
+	for s in reach.segs:
+		var L: float = s["x1"] - s["x0"]
+		var count := maxi(1, int(roundf(L / 150.0 * dens[s["type"]])))
+		for k in count:
+			fish.append(_spawn_fish(s))
+
+
+func _spawn_fish(s: Dictionary) -> Dictionary:
+	var p := Vector2.ZERO
+	var placed := false
+	if s["type"] == "pocket" or rng.randf() < 0.3:
+		var options: Array = reach.rocks.filter(func(r): return r["p"].x > s["x0"] and r["p"].x < s["x1"])
+		if options.size() > 0:
+			var r: Dictionary = options[rng.randi() % options.size()]
+			p = (r["p"] as Vector2) + Vector2(8.0 + r["r"], rng.randf_range(-2, 2))
+			placed = true
+	if not placed:
+		var lanes := [0.22, 0.32, 0.40, 0.72, 0.80]
+		p = Vector2(rng.randf_range(s["x0"] + 10, s["x1"] - 10), lerpf(WATER_TOP, WATER_BOT, lanes[rng.randi() % lanes.size()] + rng.randf_range(-0.03, 0.03)))
+	return {"p": p, "home": p, "wtype": reach.type_at(p.x), "spook": 0.0, "wary": 0.0,
+		"size": rng.randf_range(0.4, 1.0), "ph": rng.randf() * TAU, "alpha": 0.0,
+		"mood": rng.randf_range(0.2, 1.0), "mood_t": rng.randf_range(10, 30), "chase": false}
+
+
+func _suit(f: Dictionary, method: int) -> float:
+	return Rivers.SUIT[f["wtype"]][method]
 
 
 func _spook(f: Dictionary) -> void:
-	f["spook"] = rng.randf_range(7.0, 12.0)
+	f["spook"] = rng.randf_range(9.0, 15.0)
 	f["dart"] = 1.0
+	f["chase"] = false
 
 
 func _ring(p: Vector2, r: float, life := 1.6, strength := 1.0) -> void:
@@ -218,6 +293,11 @@ func _set_state(s: int) -> void:
 	st_t = 0.0
 
 
+func _update_hand() -> void:
+	hand2 = angler + Vector2(2, -2)
+	hand3 = Vector3(hand2.x, hand2.y, BANK_NEAR_Z + 14.0)
+
+
 func _update_rod() -> void:
 	tip3 = hand3 + Vector3(rod_dir2.x * cos(elev) * ROD, rod_dir2.y * cos(elev) * ROD, sin(elev) * ROD)
 	rod_tip = Vector2(tip3.x, tip3.y)
@@ -229,7 +309,6 @@ func _aim_rod(dir: Vector2, e: float, delta: float, rate := 4.0) -> void:
 	_update_rod()
 
 
-## Height of a resting line point: it hangs from the rod tip down to the water.
 func _air_z(p: Vector2) -> float:
 	return tip3.z * pow(maxf(0.0, 1.0 - p.distance_to(rod_tip) / 22.0), 1.5)
 
@@ -255,6 +334,15 @@ func _drift_line3() -> PackedVector3Array:
 	return out
 
 
+func _nymph_line3() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(N + 1)
+	for i in N + 1:
+		var t := float(i) / N
+		out[i] = tip3.lerp(Vector3(nym.x, nym.y, 0.0), t)
+	return out
+
+
 # ==================================================================== update
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -265,12 +353,16 @@ func _process(delta: float) -> void:
 	time += delta
 	st_t += delta
 	msg_t += delta
+	flash_t = maxf(0.0, flash_t - delta)
+	twitch_t = maxf(0.0, twitch_t - delta)
 	sky_p = minf(1.45, sky_p + delta * 0.0015)
 	set_sky(sky, sky_p)
 	if Input.is_action_just_pressed("hints"):
 		show_hints = not show_hints
+	if Input.is_action_just_pressed("back") and state != S.FIGHT:
+		done.emit("map")
 	if OS.is_debug_build() and Input.is_key_pressed(KEY_F6) and state == S.READY:
-		fly = target  # dev: instant hook
+		fly = target
 		rise_fish = fish[0]
 		_hook()
 
@@ -281,11 +373,14 @@ func _process(delta: float) -> void:
 		S.FORWARD: _st_forward(delta)
 		S.LAYDOWN: _st_laydown(delta)
 		S.DRIFT: _st_drift(delta)
-		S.RISE: _st_rise(delta)
+		S.STRIP: _st_strip(delta)
+		S.NYMPH: _st_nymph(delta)
+		S.TAKE: _st_take(delta)
 		S.FIGHT: _st_fight(delta)
 		S.LANDED: _st_landed(delta)
 		S.RELEASE: _st_release(delta)
 		S.PICKUP: _st_pickup(delta)
+	cam = lerpf(cam, angler.x - 250.0, minf(1.0, delta * 3.0))
 	fg.queue_redraw()
 
 
@@ -293,14 +388,18 @@ func _update_world(delta: float) -> void:
 	for s in streaks:
 		var p: Vector2 = s["p"]
 		p += current_at(p) * delta
-		if p.x > 520:
-			p = Vector2(-200, rng.randf_range(WATER_TOP + 2, WATER_BOT - 2))
+		if p.x > cam + 760.0:
+			p = Vector2(p.x - 1020.0, rng.randf_range(WATER_TOP + 2, WATER_BOT - 2))
+		elif p.x < cam - 260.0:
+			p = Vector2(p.x + 1020.0, rng.randf_range(WATER_TOP + 2, WATER_BOT - 2))
 		s["p"] = p
 	for m in mists:
 		var mp: Vector2 = m["p"]
 		mp.x += delta * 3.0
-		if mp.x > 520:
-			mp.x = -180
+		if mp.x > cam + 760.0:
+			mp.x -= 1020.0
+		elif mp.x < cam - 260.0:
+			mp.x += 1020.0
 		m["p"] = mp
 	for r in rings:
 		r["t"] += delta
@@ -308,48 +407,71 @@ func _update_world(delta: float) -> void:
 
 	for f in fish:
 		f["alpha"] = minf(1.0, f["alpha"] + delta * 0.5)
+		f["mood_t"] -= delta
+		if f["mood_t"] <= 0.0:
+			f["mood_t"] = rng.randf_range(12, 30)
+			f["mood"] = clampf(f["mood"] + rng.randf_range(-0.4, 0.4), 0.1, 1.0)
 		if f["spook"] > 0.0:
 			f["spook"] -= delta
 			if f.has("dart") and f["dart"] > 0.0:
 				f["dart"] -= delta
 				f["p"] += Vector2(-60, rng.randf_range(-20, 20)) * delta
 			if f["spook"] <= 0.0:
-				var nf := _new_fish()
-				f["p"] = nf["p"]
+				var segs := reach.segs.filter(func(s): return s["type"] == f["wtype"])
+				var nf := _spawn_fish(segs[rng.randi() % segs.size()] if segs.size() > 0 else reach.segs[0])
+				for k in ["p", "home", "wtype"]:
+					f[k] = nf[k]
 				f["wary"] = 0.0
 				f["alpha"] = 0.0
 				f.erase("dart")
 		else:
-			f["wary"] = maxf(0.0, f["wary"] - delta * 0.05)
+			f["wary"] = maxf(0.0, f["wary"] - delta * 0.03)
+			if not f["chase"]:
+				f["p"] = (f["p"] as Vector2).move_toward(f["home"], delta * 12.0)
 
 	natural_rise_t -= delta
 	if natural_rise_t <= 0.0:
-		natural_rise_t = rng.randf_range(5.0, 12.0)
-		var calm_fish := fish.filter(func(f): return f["spook"] <= 0.0)
-		if calm_fish.size() > 0 and state != S.FIGHT:
-			var f: Dictionary = calm_fish[rng.randi() % calm_fish.size()]
-			_ring(f["p"], 10.0, 2.4, 0.7)
-			if synth():
-				synth().plip(0.35)
+		natural_rise_t = rng.randf_range(4.0, 10.0)
+		var risers := fish.filter(func(f): return f["spook"] <= 0.0 and f["mood"] > 0.6 and f["wtype"] in ["glassy", "pool", "run"])
+		if risers.size() > 0 and state != S.FIGHT:
+			var f: Dictionary = risers[rng.randi() % risers.size()]
+			_ring(f["p"], 9.0, 2.4, 0.7)
+			if synth() and absf(f["p"].x - angler.x) < 300:
+				synth().plip(0.3)
+
+
+func _walk(delta: float) -> void:
+	var wdir := Input.get_axis("left", "right")
+	walking = wdir != 0.0
+	if walking:
+		angler.x = clampf(angler.x + wdir * WALK_SPEED * delta, 60.0, reach.length - 60.0)
+		walk_t += delta
+		_update_hand()
 
 
 func _aim(delta: float, keys := true) -> void:
 	var dir := Vector2.ZERO
 	if keys:
-		dir = Vector2(Input.get_axis("left", "right"), Input.get_axis("up", "down"))
+		dir = Vector2(Input.get_axis("aim_up_stream", "aim_down_stream"), Input.get_axis("up", "down"))
 	if dir != Vector2.ZERO:
 		mouse_aim = false
-		target = unP(P(target) + dir * 110.0 * delta)
+		target_off += dir * 90.0 * delta
 	elif mouse_aim:
-		target = unP(get_global_mouse_position())
+		target_off = unP(get_global_mouse_position()) - hand2
+	target = hand2 + target_off
 	target.y = clampf(target.y, WATER_TOP + 6, WATER_BOT - 10)
 	var s := P(target)
 	s.x = clampf(s.x, 12, W - 12)
-	s.y = clampf(s.y, 12, H - 24)
+	s.y = clampf(s.y, 30, H - 24)
 	target = unP(s)
 	target.y = clampf(target.y, WATER_TOP + 6, WATER_BOT - 10)
-	if hand2.distance_to(target) > MAX_CAST:
-		target = hand2 + (target - hand2).normalized() * MAX_CAST
+	var d := hand2.distance_to(target)
+	var dir2 := (target - hand2).normalized()
+	if d > MAX_CAST[rig]:
+		target = hand2 + dir2 * MAX_CAST[rig]
+	elif d < MIN_CAST[rig]:
+		target = hand2 + dir2 * MIN_CAST[rig]
+	target_off = target - hand2
 
 
 func _cast_window() -> float:
@@ -358,9 +480,22 @@ func _cast_window() -> float:
 
 # ------------------------------------------------------------------- casting
 func _st_ready(delta: float) -> void:
+	_walk(delta)
 	_aim(delta)
 	_aim_rod(target - hand2, E_READY, delta, 3.0)
 	air_pts = _ready_line()
+	var new_rig := rig
+	if Input.is_action_just_pressed("rig1"):
+		new_rig = 0
+	elif Input.is_action_just_pressed("rig2"):
+		new_rig = 1
+	elif Input.is_action_just_pressed("rig3"):
+		new_rig = 2
+	elif Input.is_action_just_pressed("rig_next"):
+		new_rig = (rig + 1) % 3
+	if new_rig != rig:
+		rig = new_rig
+		_say("RIGGED UP: " + Rivers.METHOD_NAMES[rig], 1.8)
 	if Input.is_action_just_pressed("act"):
 		_begin_backcast(air_pts)
 
@@ -368,10 +503,11 @@ func _st_ready(delta: float) -> void:
 func _begin_backcast(from: PackedVector3Array) -> void:
 	from_pts = from.duplicate()
 	cast_axis = (target - hand2).normalized()
-	back_len = clampf(hand2.distance_to(target) * 0.7, 40.0, 160.0)
+	back_len = clampf(hand2.distance_to(target) * 0.7, 30.0, 160.0)
 	cast_t = 0.0
 	ticked = false
 	elev_start = elev
+	holding = false
 	if synth():
 		synth().whoosh(0.4, 1.5)
 	_set_state(S.BACKCAST)
@@ -403,7 +539,8 @@ func _backcast_line(u: float) -> PackedVector3Array:
 
 
 func _st_backcast(delta: float) -> void:
-	cast_t += delta / BACK_TIME
+	var speed := 1.0 if rig != Rivers.NYMPH else 1.6   # a nymph lob is quicker
+	cast_t += delta / BACK_TIME * speed
 	rod_dir2 = rod_dir2.lerp(cast_axis, minf(1.0, delta * 5.0)).normalized()
 	elev = lerpf(elev_start, E_TOP, smoothstep(0.0, 0.8, cast_t)) + maxf(0.0, cast_t - 1.0) * 0.3
 	_update_rod()
@@ -414,7 +551,7 @@ func _st_backcast(delta: float) -> void:
 			synth().tick()
 	if not Input.is_action_pressed("act"):
 		if cast_t < 0.22:
-			_settle_to_ready()  # just a tap: retrieve
+			_settle_to_ready()
 		else:
 			_release_cast()
 	elif cast_t > 1.85:
@@ -424,7 +561,7 @@ func _st_backcast(delta: float) -> void:
 func _release_cast() -> void:
 	var dt := cast_t - 1.0
 	var d := target - hand2
-	var dist := minf(d.length(), MAX_CAST)
+	var dist := minf(d.length(), MAX_CAST[rig])
 	var dir := d.normalized()
 	var q := ""
 	if absf(dt) <= _cast_window():
@@ -457,6 +594,9 @@ func _release_cast() -> void:
 		land_splash = 1.0
 		lay_time = 0.3
 		q = "THE LINE COLLAPSED BEHIND YOU."
+	if rig == Rivers.NYMPH:
+		lay_time *= 0.5
+		land_splash = maxf(land_splash, 0.25)   # tungsten beads plop in
 	land.y = clampf(land.y, WATER_TOP + 4, WATER_BOT - 8)
 	cast_axis = (land - hand2).normalized()
 	var stop_tip := hand2 + cast_axis * cos(E_STOP) * ROD
@@ -494,7 +634,8 @@ func _forward_line(v: float) -> PackedVector3Array:
 
 
 func _st_forward(_delta: float) -> void:
-	var v := clampf(st_t / FWD_TIME, 0.0, 1.0)
+	var ft := FWD_TIME if rig != Rivers.NYMPH else FWD_TIME * 0.6
+	var v := clampf(st_t / ft, 0.0, 1.0)
 	rod_dir2 = cast_axis
 	elev = lerpf(elev_start, E_STOP, smoothstep(0.0, 0.55, v))
 	_update_rod()
@@ -529,7 +670,7 @@ func _st_laydown(_delta: float) -> void:
 	air_pts.resize(N + 1)
 	for i in N + 1:
 		var s01 := float(i) / N
-		var drop := smoothstep(0.0, 1.0, k * 1.5 - (1.0 - s01) * 0.5)  # the fly touches first
+		var drop := smoothstep(0.0, 1.0, k * 1.5 - (1.0 - s01) * 0.5)
 		var xy := Vector2(fwd_end[i].x, fwd_end[i].y).lerp(lay_target[i], ek)
 		air_pts[i] = Vector3(xy.x, xy.y, lerpf(fwd_end[i].z, _air_z(lay_target[i]), drop))
 	air_pts[0] = tip3
@@ -543,24 +684,49 @@ func _land_line() -> void:
 	_ring(fly, 3.0 + land_splash * 10.0, 1.2, 0.5 + land_splash)
 	if synth():
 		synth().splash(0.15 + land_splash * 0.8)
+	var spooked := false
 	for f in fish:
 		if f["spook"] > 0.0:
 			continue
-		var d: float = (f["p"] as Vector2).distance_to(fly)
-		if (land_splash > 0.5 and d < 10.0 + 40.0 * land_splash) or d < 6.0:
+		var fp: Vector2 = f["p"]
+		var d := fp.distance_to(fly)
+		var glassy_mult := 1.6 if f["wtype"] == "glassy" else 1.0   # flat water: fish see everything
+		if (land_splash > 0.4 and d < (10.0 + 40.0 * land_splash) * glassy_mult) or d < 6.0 * glassy_mult:
 			_spook(f)
-			_say("A SHADOW BOLTS FOR COVER.", 2.2)
+			spooked = true
+			continue
+		if rig != Rivers.NYMPH:
+			for i in range(2, N - 3):
+				if pts[i].distance_to(fp) < 6.0:
+					_spook(f)
+					_say("YOU LINED A FISH. THE LINE LANDED RIGHT OVER IT.", 2.6)
+					break
+	if spooked:
+		_say("A SHADOW BOLTS FOR COVER.", 2.2)
 	drag_level = 0.0
 	drift_t = 0.0
 	swing_t = 0.0
 	mend_queue = 0.0
-	_set_state(S.DRIFT)
+	fly_depth = 0.0
+	strips.clear()
+	last_strip = -99.0
+	match rig:
+		Rivers.DRY:
+			_set_state(S.DRIFT)
+		Rivers.STREAMER:
+			_set_state(S.STRIP)
+		Rivers.NYMPH:
+			nym = fly
+			nym_depth = 0.0
+			rod_angle = (nym + Vector2(6, 0) - hand2).angle()
+			_set_state(S.NYMPH)
 
 
 func _settle_to_ready() -> void:
 	anim_from = air_pts.duplicate()
 	if synth():
 		synth().whoosh(0.3, 0.9)
+	holding = false
 	_set_state(S.PICKUP)
 
 
@@ -576,33 +742,43 @@ func _st_pickup(delta: float) -> void:
 		_set_state(S.READY)
 
 
-# ------------------------------------------------------------------- drifting
+func _end_drift(text: String) -> void:
+	_say(text, 1.8)
+	air_pts = _nymph_line3() if rig == Rivers.NYMPH else _drift_line3()
+	_settle_to_ready()
+
+
+# ------------------------------------------------------------- dry fly drift
 func _st_drift(delta: float) -> void:
 	drift_t += delta
 	_aim(delta, false)
 	_aim_rod(fly - hand2, E_FISH, delta, 1.5)
+	_mend_input(delta)
+	_simulate_line(delta, 0.25)
+	_fish_dry(delta)
+	if state != S.DRIFT:
+		return
+	swing_t = swing_t + delta if drag_level > 0.75 else 0.0
+	if Input.is_action_just_pressed("act"):
+		_begin_backcast(_drift_line3())
+	elif swing_t > 1.5:
+		_end_drift("THE FLY SWUNG ACROSS. PICK UP AND TRY AGAIN.")
+	elif _drift_out():
+		_end_drift("END OF THE DRIFT.")
+
+
+func _drift_out() -> bool:
+	var fs := P(fly)
+	return fs.x > W - 4 or fs.y > H - 4 or drift_t > 25.0 or fly.y > WATER_BOT - 2
+
+
+func _mend_input(delta: float) -> void:
 	mend_cd -= delta
 	if mend_cd <= 0.0:
 		if Input.is_action_just_pressed("left"):
 			_mend(-1.0)
 		elif Input.is_action_just_pressed("right"):
 			_mend(1.0)
-	_simulate_line(delta)
-	_fish_interest(delta)
-	if state != S.DRIFT:
-		return
-	swing_t = swing_t + delta if drag_level > 0.75 else 0.0
-	var fs := P(fly)
-	if Input.is_action_just_pressed("act"):
-		_begin_backcast(_drift_line3())  # pick up straight into the next backcast
-	elif swing_t > 1.5:
-		_say("THE FLY SWUNG ACROSS. PICK UP AND TRY AGAIN.", 2.2)
-		air_pts = _drift_line3()
-		_settle_to_ready()
-	elif fs.x > W - 4 or fs.y > H - 4 or drift_t > 40.0 or fly.y > WATER_BOT - 2:
-		_say("END OF THE DRIFT.", 1.6)
-		air_pts = _drift_line3()
-		_settle_to_ready()
 
 
 func _mend(dir: float) -> void:
@@ -614,7 +790,7 @@ func _mend(dir: float) -> void:
 		synth().whoosh(0.3, 0.6)
 
 
-func _simulate_line(delta: float) -> void:
+func _simulate_line(delta: float, fly_w: float) -> void:
 	pts[0] = rod_tip
 	if absf(mend_queue) > 0.05:
 		var stp := mend_queue * minf(1.0, delta * 9.0)
@@ -627,7 +803,10 @@ func _simulate_line(delta: float) -> void:
 	lift = maxf(0.0, lift - delta * 2.2)
 	for i in range(1, N + 1):
 		if pts[i].distance_to(rod_tip) > 16.0:
-			pts[i] += current_at(pts[i]) * delta
+			var c := current_at(pts[i])
+			if i == N and rig == Rivers.STREAMER:
+				c *= 1.0 - 0.35 * fly_depth   # a sunk streamer rides slower water
+			pts[i] += c * delta
 	var before := pts[N]
 	for _it in 8:
 		pts[0] = rod_tip
@@ -639,71 +818,259 @@ func _simulate_line(delta: float) -> void:
 			if dist > seg and dist > 0.0001:
 				var excess := (dist - seg) / dist
 				var wa := 0.0 if i == 0 else 0.5
-				var wb := FLY_W if i + 1 == N else 0.5
+				var wb := fly_w if i + 1 == N else 0.5
 				var sum := wa + wb
 				pts[i] = a + d * excess * (wa / sum)
 				pts[i + 1] = b - d * excess * (wb / sum)
 	var disp := pts[N] - before
 	fly = pts[N]
-	var dspeed := disp.length() / maxf(delta, 0.001)
-	var td := clampf((dspeed - 4.5) / 16.0, 0.0, 1.0)
+	fly_speed = disp.length() / maxf(delta, 0.001)
+	var td := clampf((fly_speed - 4.0) / 14.0, 0.0, 1.0)
 	drag_level = lerpf(drag_level, td, minf(1.0, delta * 6.0))
 
 
-func _fish_interest(delta: float) -> void:
+func _fish_dry(delta: float) -> void:
 	for f in fish:
 		if f["spook"] > 0.0:
 			continue
 		var d: float = (f["p"] as Vector2).distance_to(fly)
-		if d > 22.0:
+		if d > 20.0:
 			continue
-		if drag_level > 0.5:
-			f["wary"] += delta * 1.5
+		if drag_level > 0.35:
+			f["wary"] += delta * 1.6
 			if f["wary"] > 1.0:
 				_spook(f)
 				_say("THE FLY DRAGGED. IT WASN'T FOOLED.", 2.4)
-		elif drift_t > 0.4:
-			var chance: float = delta * 3.0 * (1.0 - drag_level / 0.5) * (0.7 + 0.5 * calm) * (1.0 - f["wary"] * 0.6)
+		elif drift_t > 0.5 and f["mood"] > 0.35:
+			var chance: float = delta * 1.15 * _suit(f, Rivers.DRY) * (1.0 - drag_level / 0.35) * (0.6 + 0.5 * calm) \
+				* (1.0 - f["wary"] * 0.7) * f["mood"]
 			if rng.randf() < chance:
-				rise_fish = f
-				_ring(fly, 12.0, 1.6, 1.3)
-				if synth():
-					synth().plip(1.0)
-					synth().splash(0.25)
-				_set_state(S.RISE)
+				var refusal: bool = rng.randf() < 0.28 + f["wary"] * 0.4 + drag_level
+				_start_take(f, "refusal" if refusal else "dry")
 				return
 
 
-func _st_rise(delta: float) -> void:
-	_simulate_line(delta)
-	var lo := 0.1
-	var hi := 0.1 + 0.45 + 0.2 * calm
+# ----------------------------------------------------------------- streamers
+func _st_strip(delta: float) -> void:
+	drift_t += delta
+	_aim(delta, false)
+	_aim_rod(fly - hand2, E_FISH * 0.6, delta, 1.5)
+	_mend_input(delta)
 	if Input.is_action_just_pressed("act"):
-		if st_t < lo:
-			_miss("TOO QUICK. YOU PULLED IT FROM ITS MOUTH.")
+		_strip()
+		holding = true
+		press_t = 0.0
+	if holding:
+		if Input.is_action_pressed("act"):
+			press_t += delta
+			if press_t > 0.35:
+				_begin_backcast(_drift_line3())
+				return
+		else:
+			holding = false
+	fly_depth = minf(1.0, fly_depth + delta * 0.5)
+	_simulate_line(delta, 0.55)
+	_fish_streamer(delta)
+	if state != S.STRIP:
+		return
+	if seg * N < 26.0 or fly.distance_to(rod_tip) < 18.0:
+		_end_drift("STRIPPED IN TO YOUR FEET.")
+	elif _drift_out():
+		_end_drift("END OF THE SWING.")
+
+
+func _strip() -> void:
+	seg = maxf(1.0, seg - 7.0 / N)
+	last_strip = time
+	strips.append(time)
+	strips = strips.filter(func(t): return time - t < 3.0)
+	if synth():
+		synth().whoosh(0.12, 0.18)
+
+
+func _fish_streamer(delta: float) -> void:
+	var since := time - last_strip
+	for f in fish:
+		if f["spook"] > 0.0:
+			continue
+		var fp: Vector2 = f["p"]
+		var d := fp.distance_to(fly)
+		var suit := _suit(f, Rivers.STREAMER)
+		if f["chase"]:
+			var away := (fly - rod_tip).normalized()
+			f["p"] = fp.move_toward(fly + away * 7.0, 46.0 * delta)
+			if fly.distance_to(rod_tip) < 34.0:
+				if rng.randf() < delta * 3.0:
+					f["chase"] = false
+					f["wary"] += 0.4
+					_say("IT FOLLOWED TO YOUR FEET AND TURNED AWAY.", 2.4)
+			elif since > 0.25 and since < 0.9:
+				var chance: float = delta * 2.2 * suit * (0.6 + 0.4 * calm) * (1.0 - f["wary"] * 0.6)
+				if rng.randf() < chance:
+					_start_take(f, "streamer")
+					return
+			elif since > 1.6 and rng.randf() < delta * 1.2:
+				f["chase"] = false
+				_say("IT LOST INTEREST. KEEP THE FLY MOVING.", 2.2)
+			if strips.size() >= 9 and rng.randf() < delta * 0.8:
+				f["chase"] = false
+				_say("TOO FAST. IT GAVE UP THE CHASE. TRY PAUSING.", 2.4)
+		elif d < 45.0 and fly_speed > 6.0 and fly_depth > 0.3 and f["mood"] > 0.3:
+			var notice: float = delta * 1.3 * suit * f["mood"] * (1.0 - f["wary"])
+			if rng.randf() < notice:
+				f["chase"] = true
+
+
+# --------------------------------------------------------------- euro nymph
+func _st_nymph(delta: float) -> void:
+	drift_t += delta
+	_nymph_sim(delta, true)
+	if state != S.NYMPH:
+		return
+	if Input.is_action_just_pressed("act"):
+		_begin_backcast(_nymph_line3())
+	elif nym.x > hand2.x + 80.0 or nym.distance_to(hand2) > 115.0 or drift_t > 30.0 or nym.y > WATER_BOT - 4:
+		_end_drift("END OF THE DRIFT. LOB IT BACK UPSTREAM.")
+
+
+func _nymph_sim(delta: float, allow_takes: bool) -> void:
+	rod_angle += Input.get_axis("left", "right") * 0.9 * delta
+	rod_dir2 = Vector2.from_angle(rod_angle)
+	elev = lerpf(elev, E_NYMPH, minf(1.0, delta * 3.0))
+	_update_rod()
+	var dist := hand2.distance_to(nym)
+	var lead_pt := hand2 + rod_dir2 * dist
+	gap = lead_pt.x - nym.x
+	nym_depth = minf(1.0, nym_depth + delta * 0.55)
+	nym.x += current_at(nym).x * (1.0 - 0.45 * nym_depth) * delta
+	if gap > 16.0:
+		nym.x += (gap - 16.0) * 1.5 * delta
+		nym_depth = maxf(0.15, nym_depth - delta * (gap - 16.0) * 0.06)
+	nym = nym.move_toward(hand2, delta * 1.5)
+	fly = nym
+	if not allow_takes:
+		return
+	for f in fish:
+		if f["spook"] > 0.0:
+			continue
+		var d: float = (f["p"] as Vector2).distance_to(nym)
+		if d > 16.0:
+			continue
+		if gap > 16.0:
+			f["wary"] += delta * 0.8
+		elif nym_depth > 0.6 and f["mood"] > 0.25:
+			var chance: float = delta * 1.4 * _suit(f, Rivers.NYMPH) * f["mood"] * (1.0 - f["wary"] * 0.7) * (0.7 + 0.4 * calm)
+			if rng.randf() < chance:
+				_start_take(f, "nymph")
+				return
+
+
+# --------------------------------------------------------------- takes
+func _start_take(f: Dictionary, kind: String) -> void:
+	rise_fish = f
+	take_kind = kind
+	take_seen = true
+	match kind:
+		"dry":
+			_ring(fly, 12.0, 1.6, 1.3)
+			if synth():
+				synth().plip(1.0)
+				synth().splash(0.25)
+		"refusal":
+			_ring(fly, 4.0, 0.9, 0.7)
+		"streamer":
+			flash_t = 0.3
+			_ring(fly, 6.0, 0.8, 0.8)
+			if synth():
+				synth().tick()
+				synth().splash(0.15)
+		"nymph":
+			take_seen = gap >= 2.0 and gap <= 16.0
+			if take_seen:
+				twitch_t = 0.35
+				if synth():
+					synth().tick()
+	_set_state(S.TAKE)
+
+
+func _st_take(delta: float) -> void:
+	match rig:
+		Rivers.NYMPH:
+			_nymph_sim(delta, false)
+		Rivers.STREAMER:
+			_simulate_line(delta, 0.55)
+		_:
+			_simulate_line(delta, 0.25)
+	var lo := 0.0
+	var hi := 0.3
+	match take_kind:
+		"dry":
+			lo = 0.15
+			hi = 0.15 + 0.22 + 0.15 * calm
+		"refusal":
+			hi = 0.7
+		"streamer":
+			hi = 0.32 + 0.1 * calm
+		"nymph":
+			hi = 0.35 + 0.12 * calm
+	if Input.is_action_just_pressed("act"):
+		if take_kind == "refusal":
+			rise_fish["wary"] += 0.6
+			_miss("A REFUSAL. IT CHANGED ITS MIND AT THE LAST SECOND.", false)
+		elif st_t < lo:
+			_miss("TOO QUICK. YOU PULLED IT FROM ITS MOUTH.", true)
+		elif take_kind == "nymph" and not take_seen and rng.randf() > 0.35:
+			_miss("NOTHING THERE. SLACK LINE HIDES THE TAKES.", false)
 		else:
 			_hook()
 		return
 	if st_t > hi:
-		_miss("TOO SLOW. IT SPAT THE FLY.")
+		match take_kind:
+			"refusal":
+				rise_fish["wary"] += 0.5
+				_say("A REFUSAL. TOO MUCH DRAG, OR THE WRONG FLY.", 2.6)
+				_set_state(S.DRIFT)
+			"nymph":
+				rise_fish["wary"] += 0.5
+				_say("THE SIGHTER PAUSED. YOU MISSED IT." if take_seen else "A FISH ATE AND LET GO. TOO MUCH SLACK TO SEE IT.", 2.8)
+				_set_state(S.NYMPH)
+			"streamer":
+				rise_fish["chase"] = false
+				rise_fish["wary"] += 0.5
+				_say("THUMP... AND GONE. STRIP-SET FASTER.", 2.4)
+				_set_state(S.STRIP)
+			_:
+				_miss("TOO SLOW. IT SPAT THE FLY.", true)
 
 
-func _miss(text: String) -> void:
+func _miss(text: String, spook: bool) -> void:
 	_say(text, 2.6)
-	if not rise_fish.is_empty():
+	if spook and not rise_fish.is_empty():
 		_spook(rise_fish)
-	air_pts = _drift_line3()
+	air_pts = _nymph_line3() if rig == Rivers.NYMPH else _drift_line3()
 	_settle_to_ready()
 
 
 # ------------------------------------------------------------------- fighting
+func _pick_species() -> String:
+	var opts: Array = river["species"]
+	var total := 0.0
+	for o in opts:
+		total += float(o[1])
+	var r := rng.randf() * total
+	for o in opts:
+		r -= float(o[1])
+		if r <= 0.0:
+			return o[0]
+	return opts[0][0]
+
+
 func _hook() -> void:
-	var sp: int = rng.randi() % SPECIES.size()
 	var size: float = rise_fish.get("size", 0.7)
 	fight = {
 		"pos": fly, "line": fly.distance_to(rod_tip), "tension": 0.5, "stamina": 1.0,
 		"run_dir": Vector2.UP, "run_t": 0.0, "power": 0.8, "over_t": 0.0,
-		"species": sp, "size": size, "jump_t": 1.5,
+		"species": _pick_species(), "size": size, "jump_t": 1.5,
 	}
 	if synth():
 		synth().splash(0.5)
@@ -716,22 +1083,22 @@ func _st_fight(delta: float) -> void:
 	var f := fight
 	f["run_t"] -= delta
 	if f["run_t"] <= 0.0:
-		f["run_t"] = rng.randf_range(0.6, 1.8)
-		var rest := rng.randf() < 0.35
+		f["run_t"] = rng.randf_range(0.5, 1.6)
+		var rest := rng.randf() < 0.32
 		f["run_dir"] = Vector2.from_angle(rng.randf_range(-PI * 0.95, -PI * 0.05))
-		f["power"] = (rng.randf_range(0.05, 0.2) if rest else rng.randf_range(0.5, 1.0)) * (0.35 + 0.65 * f["stamina"]) * (0.7 + 0.5 * f["size"])
+		f["power"] = (rng.randf_range(0.05, 0.2) if rest else rng.randf_range(0.55, 1.1)) * (0.35 + 0.65 * f["stamina"]) * (0.7 + 0.5 * f["size"])
 	var power: float = f["power"]
 	var reeling := Input.is_action_pressed("act")
-	var tgt := power * 0.75 + (0.38 if reeling else 0.05)
-	f["tension"] = lerpf(f["tension"], tgt, minf(1.0, delta * 3.0))
+	var tgt := power * 0.78 + (0.40 if reeling else 0.05)
+	f["tension"] = lerpf(f["tension"], tgt, minf(1.0, delta * 3.5))
 	var line: float = f["line"]
 	if reeling:
-		line -= delta * 30.0 * (1.0 - power * 0.8)
+		line -= delta * 26.0 * (1.0 - power * 0.8)
 	else:
-		line += delta * 36.0 * power * power
+		line += delta * 38.0 * power * power
 	line = clampf(line, 0.0, 240.0)
 	f["line"] = line
-	f["stamina"] = maxf(0.05, f["stamina"] - delta * (0.04 + f["tension"] * 0.09))
+	f["stamina"] = maxf(0.05, f["stamina"] - delta * (0.03 + f["tension"] * 0.07))
 
 	var pos: Vector2 = f["pos"]
 	pos += (f["run_dir"] as Vector2) * power * 28.0 * delta + current_at(pos) * 0.2 * delta
@@ -758,7 +1125,7 @@ func _st_fight(delta: float) -> void:
 		f["over_t"] += delta
 	else:
 		f["over_t"] = maxf(0.0, f["over_t"] - delta)
-	if f["over_t"] > 0.35:
+	if f["over_t"] > 0.28:
 		if synth():
 			synth().reel_rate = 0.0
 			synth().tick()
@@ -772,9 +1139,11 @@ func _st_fight(delta: float) -> void:
 		if synth():
 			synth().reel_rate = 0.0
 			synth().splash(0.3)
-		var sp: Dictionary = SPECIES[f["species"]]
-		var inches := int(roundf(8.0 + f["size"] * 11.0 + rng.randf_range(-1.0, 1.0)))
-		caught = {"species": f["species"], "inches": inches, "seed": rng.randi(), "name": sp["name"]}
+		var sz: Array = river["size"]
+		var inches := int(roundf(lerpf(sz[0], sz[1], f["size"]) + rng.randf_range(-1.0, 1.0)))
+		var sp: Dictionary = Rivers.SPECIES[f["species"]]
+		caught = {"species": f["species"], "inches": inches, "seed": rng.randi(), "name": sp["name"],
+			"spot": spot["name"], "river": river["name"], "method": Rivers.METHOD_NAMES[rig]}
 		catch_count += 1
 		var gs := game_state()
 		(gs["fish"] as Array).append(caught.duplicate())
@@ -796,7 +1165,7 @@ func _st_release(delta: float) -> void:
 	air_pts = _ready_line()
 	if st_t > 1.8:
 		if not rise_fish.is_empty():
-			_spook(rise_fish)  # it swims off and settles elsewhere
+			_spook(rise_fish)
 		_say(["GO ON THEN.", "BACK TO THE SEAM.", "SEE YOU NEXT SPRING.", "GENTLE HANDS."][rng.randi() % 4], 2.0)
 		_set_state(S.READY)
 
@@ -805,12 +1174,14 @@ func _st_release(delta: float) -> void:
 func _draw_fg() -> void:
 	var ci := fg
 	var glow := clampf(sky_p - 0.6, 0.0, 1.0)
-	_draw_distance(ci, glow)
+	_draw_backdrop(ci, glow)
 	_draw_water(ci, glow)
 	_draw_far_bank(ci, glow)
 	_draw_near_bank(ci, true)
-	if state in [S.DRIFT, S.RISE]:
+	if state in [S.DRIFT, S.STRIP] or (state == S.TAKE and rig != Rivers.NYMPH):
 		_draw_line3(ci, _drift_line3(), true)
+	elif state == S.NYMPH or (state == S.TAKE and rig == Rivers.NYMPH):
+		_draw_nymph_line(ci)
 	elif state == S.FIGHT:
 		_draw_fight_line(ci)
 	_draw_angler(ci)
@@ -823,54 +1194,110 @@ func _draw_fg() -> void:
 		_draw_card(ci)
 
 
-func _draw_distance(ci: CanvasItem, glow: float) -> void:
+func _draw_backdrop(ci: CanvasItem, glow: float) -> void:
 	var rim := Color(1.0, 0.62, 0.62, 0.3 + 0.5 * glow)
-	Paint.hills(ci, 0, W, 40.0, 112, 52, 0.009, 2.2, Color(0.30, 0.20, 0.42).lerp(Color(0.52, 0.38, 0.58), glow), H, rim)
-	Paint.hills(ci, 0, W, 120.0, 128, 30, 0.016, 5.1, Color(0.20, 0.14, 0.30).lerp(Color(0.36, 0.25, 0.42), glow), H, rim)
+	var par := cam * 0.08
+	match env:
+		"catskill":
+			Paint.hills(ci, 0, W, par + 40.0, 108, 46, 0.008, 2.2, Color(0.30, 0.22, 0.40).lerp(Color(0.50, 0.40, 0.56), glow), H, rim)
+			Paint.hills(ci, 0, W, par * 1.6 + 120.0, 124, 30, 0.013, 5.1, Color(0.20, 0.17, 0.28).lerp(Color(0.34, 0.28, 0.40), glow), H, rim)
+		"madison":
+			var far := Color(0.36, 0.28, 0.48).lerp(Color(0.56, 0.44, 0.62), glow)
+			for pk in peaks:
+				var x: float = fposmod(pk["x"] - par * 1.2, 46.0 * 40.0) - 60.0
+				if x < -80 or x > W + 80:
+					continue
+				var top := Vector2(x, 128.0 - pk["h"])
+				var w: float = pk["w"]
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w, 170), top, Vector2(x + w, 170)]), far)
+				ci.draw_colored_polygon(PackedVector2Array([top, Vector2(x + w, 170), Vector2(x + w * 0.4, 170)]), far.darkened(0.15))
+				ci.draw_colored_polygon(PackedVector2Array([top + Vector2(-w * 0.22, pk["h"] * 0.22), top, top + Vector2(w * 0.25, pk["h"] * 0.25), top + Vector2(0, pk["h"] * 0.14)]), Color(0.95, 0.88, 0.95).lerp(Color(1.0, 0.85, 0.80), glow))
+			Paint.hills(ci, 0, W, par * 1.6 + 60.0, 150, 14, 0.012, 3.0, Color(0.26, 0.22, 0.30).lerp(Color(0.42, 0.36, 0.40), glow), H, rim)
+		"deschutes":
+			var c1 := Color(0.36, 0.22, 0.30).lerp(Color(0.60, 0.40, 0.42), glow)
+			var x := 0
+			while x < W:
+				var y := Paint.hill_y(x + par + 30.0, 120, 40, 0.006, 1.7)
+				y = maxf(y, 96.0)  # flat-topped mesas
+				ci.draw_rect(Rect2(x, y, 2, H - y), c1)
+				if y <= 96.5:
+					ci.draw_rect(Rect2(x, y, 2, 1), rim)
+				x += 2
 
 
 func _draw_water(ci: CanvasItem, glow: float) -> void:
-	var y := WATER_TOP
-	while y < WATER_BOT:
-		var u := (y - WATER_TOP) / (WATER_BOT - WATER_TOP)
-		var deep := exp(-pow((u - 0.56) / 0.28, 2.0))
-		var c := Color(0.34, 0.33, 0.50).lerp(Color(0.13, 0.15, 0.30), deep)
-		c = c.lerp(Color(0.85, 0.55, 0.66), (1.0 - u) * (1.0 - u) * 0.35 * (0.5 + glow))
-		quad(ci, P(Vector2(-600, y)), P(Vector2(900, y)), P(Vector2(900, y + 2)), P(Vector2(-600, y + 2)), c)
-		y += 2.0
-	# reflections of the far-bank pines
-	for t in trees:
+	# baked water colors drawn through the iso transform
+	var org := Vector2(OX + ((-Reach.PAD - cam) - WATER_TOP) * A, OY + ((-Reach.PAD - cam) + WATER_TOP) * A * 0.5).floor()
+	ci.draw_set_transform_matrix(Transform2D(Vector2(A, A * 0.5) * 2.0, Vector2(-A, A * 0.5) * 2.0, org))
+	ci.draw_texture(water_tex, Vector2.ZERO)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	var x0 := cam - 260.0
+	var x1 := cam + 760.0
+	# far-bank reflections (strongest on glassy water)
+	for t in far_props:
 		var tp: Vector2 = t["p"]
-		if tp.y < 36.0:
+		if tp.x < x0 or tp.x > x1 or tp.y < 36.0:
 			continue
+		var wt := reach.type_at(tp.x)
+		var ra := 0.42 if wt == "glassy" else (0.25 if wt == "pool" else 0.12)
 		var base := P(Vector2(tp.x, WATER_TOP)) + Vector2(sin(time * 1.3 + tp.x) * 1.0, 0)
-		Paint.pine(ci, base.x, base.y, t["h"] * 0.45, Color(0.10, 0.08, 0.20, 0.3), Color(0, 0, 0, 0), true)
+		Paint.pine(ci, base.x, base.y, t["h"] * 0.45, Color(0.10, 0.08, 0.20, ra), Color(0, 0, 0, 0), true)
 
 	for s in streaks:
 		var p: Vector2 = s["p"]
+		if p.x < x0 or p.x > x1:
+			continue
 		var sp := current_at(p).x
 		var l := clampf(sp * 0.4, 1.5, 14.0)
-		ci.draw_line(P(p - Vector2(l, 0)), P(p), Color(0.88, 0.82, 0.96, 0.08 + sp / 38.0 * 0.3))
+		var wt := reach.type_at(p.x)
+		var a := 0.08 + sp / 38.0 * 0.3
+		if wt == "glassy":
+			a *= 0.5
+		ci.draw_line(P(p - Vector2(l, 0)), P(p), Color(0.88, 0.82, 0.96, a))
 
-	for r in rocks:
+	# riffle + pocket chop: twinkling specks
+	for i in sparkles.size():
+		var sp: Vector2 = sparkles[i]
+		if sp.x < x0 or sp.x > x1:
+			continue
+		var tw := Paint.h1(i * 1.7 + floorf(time * 6.0 + i * 0.37))
+		if tw > 0.55:
+			ci.draw_rect(Rect2(P(sp), Vector2(1 if tw < 0.85 else 2, 1)), Color(1, 0.96, 1, 0.25 + (tw - 0.55)))
+
+	for r in reach.rocks:
 		var rp: Vector2 = r["p"]
+		if rp.x < x0 or rp.x > x1:
+			continue
 		var rr: float = r["r"]
+		var fast := current_at(rp - Vector2(rr + 2, 0)).x > 25.0
 		for k in 3:
 			var wx := rr + 4 + k * 6
 			for side in [-1.0, 1.0]:
 				var w0 := rp + Vector2(wx, side * (rr * 0.6 + k * 1.5))
-				ci.draw_line(P(w0), P(w0 + Vector2(4, 0)), Color(0.9, 0.85, 0.95, 0.3 - k * 0.08))
+				ci.draw_line(P(w0), P(w0 + Vector2(4, 0)), Color(0.9, 0.85, 0.95, (0.4 if fast else 0.25) - k * 0.08))
 		var c0 := P(rp)
 		Paint.ellipse(ci, c0 + Vector2(0, 1), rr * A * 1.4, rr * A * 0.75, Color(0.06, 0.05, 0.10))
 		Paint.ellipse(ci, c0 - Vector2(0, 2), rr * A * 1.3, rr * A * 0.65, Color(0.28, 0.24, 0.32))
 		Paint.ellipse(ci, c0 - Vector2(1, 3), rr * A * 0.8, rr * A * 0.35, Color(0.55, 0.45, 0.52))
-		for k in 4:
-			var pp := P(rp + Vector2(-rr - 2, -3 + k * 2))
-			ci.draw_rect(Rect2(pp, Vector2(2, 1)), Color(1, 0.95, 1, 0.45))
+		var pillow := 6 if fast else 3
+		for k in pillow:
+			var pp := P(rp + Vector2(-rr - 2 - (k % 2), -rr * 0.7 + k * rr * 1.4 / pillow))
+			ci.draw_rect(Rect2(pp, Vector2(2, 1)), Color(1, 0.97, 1, 0.55 if fast else 0.4))
 
+	# trout: visible in clear, slow water; hidden in broken water unless chasing
 	for f in fish:
-		var a: float = f["alpha"] * (0.2 if f["spook"] <= 0.0 else 0.08)
-		var fp: Vector2 = f["p"] + Vector2(sin(time * 1.7 + f["ph"]) * 1.5, cos(time * 0.9 + f["ph"]) * 0.8)
+		var fp0: Vector2 = f["p"]
+		if fp0.x < x0 or fp0.x > x1:
+			continue
+		var wt := reach.type_at(fp0.x)
+		var vis := {"glassy": 1.0, "pool": 0.6, "run": 0.4, "riffle": 0.12, "pocket": 0.12}[wt] as float
+		if f["chase"]:
+			vis = 1.4
+		var a: float = f["alpha"] * vis * (0.2 if f["spook"] <= 0.0 else 0.08)
+		if a < 0.02:
+			continue
+		var fp: Vector2 = fp0 + Vector2(sin(time * 1.7 + f["ph"]) * 1.5, cos(time * 0.9 + f["ph"]) * 0.8)
 		var fs: float = 3.0 + f["size"] * 4.0
 		var col := Color(0.03, 0.03, 0.08, a)
 		ci.draw_line(P(fp - Vector2(fs, 0)), P(fp + Vector2(fs, 0)), col, 2.0)
@@ -885,91 +1312,162 @@ func _draw_water(ci: CanvasItem, glow: float) -> void:
 		for j in 2:
 			var rr: float = (r["r"] * (0.3 + k) + j * 4.0) * A
 			Paint.ring(ci, P(r["p"]), rr, Color(1, 0.95, 1, (1.0 - k) * 0.55 * r["s"] / (1.0 + j)), 0.5)
-	if state == S.RISE and st_t < 0.3:
+	if state == S.TAKE and take_kind == "dry" and st_t < 0.3:
 		Paint.ellipse(ci, P(fly), 3, 2, Color(1, 1, 1, 0.7))
 
 
 func _draw_far_bank(ci: CanvasItem, glow: float) -> void:
 	var z := BANK_FAR_Z
-	var grass := Color(0.11, 0.10, 0.16).lerp(Color(0.20, 0.17, 0.24), glow)
-	quad(ci, P(Vector2(-600, -30), z), P(Vector2(900, -30), z), P(Vector2(900, WATER_TOP), z), P(Vector2(-600, WATER_TOP), z), grass)
-	quad(ci, P(Vector2(-600, WATER_TOP), z), P(Vector2(900, WATER_TOP), z), P(Vector2(900, WATER_TOP), 0), P(Vector2(-600, WATER_TOP), 0), Color(0.16, 0.12, 0.18))
-	ci.draw_line(P(Vector2(-600, WATER_TOP), z), P(Vector2(900, WATER_TOP), z), Color(0.55, 0.42, 0.45, 0.6))
+	var x0 := cam - 300.0
+	var x1 := cam + 800.0
+	var ground := Color(0.11, 0.10, 0.16).lerp(Color(0.20, 0.17, 0.24), glow)
+	if env == "madison":
+		ground = Color(0.20, 0.18, 0.18).lerp(Color(0.38, 0.34, 0.30), glow)
+	elif env == "deschutes":
+		ground = Color(0.24, 0.17, 0.18).lerp(Color(0.44, 0.32, 0.28), glow)
+	quad(ci, P(Vector2(x0, -30), z), P(Vector2(x1, -30), z), P(Vector2(x1, WATER_TOP), z), P(Vector2(x0, WATER_TOP), z), ground)
+	quad(ci, P(Vector2(x0, WATER_TOP), z), P(Vector2(x1, WATER_TOP), z), P(Vector2(x1, WATER_TOP), 0), P(Vector2(x0, WATER_TOP), 0), Color(0.16, 0.12, 0.18))
+	ci.draw_line(P(Vector2(x0, WATER_TOP), z), P(Vector2(x1, WATER_TOP), z), Color(0.55, 0.42, 0.45, 0.6))
+	if env == "deschutes":
+		# basalt rimrock wall
+		var cz := 70.0
+		var wall := Color(0.20, 0.13, 0.17).lerp(Color(0.36, 0.22, 0.24), glow)
+		quad(ci, P(Vector2(x0, -28), z), P(Vector2(x1, -28), z), P(Vector2(x1, -28), cz), P(Vector2(x0, -28), cz), wall)
+		var cx := floorf(x0 / 7.0) * 7.0
+		while cx < x1:
+			var hh := cz - 6.0 + Paint.h1(cx) * 6.0
+			ci.draw_line(P(Vector2(cx, -28), z + 3), P(Vector2(cx, -28), hh), wall.darkened(0.3))
+			ci.draw_line(P(Vector2(cx, -28), hh), P(Vector2(cx + 7, -28), cz - 6.0 + Paint.h1(cx + 7) * 6.0), Color(1.0, 0.62, 0.55, 0.35 + 0.4 * glow))
+			cx += 7.0
+		# talus slope
+		quad(ci, P(Vector2(x0, -28), z), P(Vector2(x1, -28), z), P(Vector2(x1, -6), z), P(Vector2(x0, -6), z), wall.lightened(0.08))
 	var rim := Color(1.0, 0.62, 0.6, 0.18 + 0.2 * glow)
-	for t in trees:
+	for t in far_props:
 		var tp: Vector2 = t["p"]
-		var base := P(tp, z)
-		if base.x < -30 or base.x > W + 30 or base.y < -10 or base.y > H + 60:
+		if tp.x < x0 or tp.x > x1:
 			continue
-		var depth := clampf((tp.y + 26.0) / 84.0, 0.0, 1.0)   # back rows hazier
-		var col := Color(0.20, 0.15, 0.30).lerp(Color(0.08, 0.06, 0.14), depth)
-		Paint.pine(ci, base.x, base.y, t["h"], col, rim if depth > 0.4 else Color(0, 0, 0, 0))
+		var base := P(tp, z)
+		if not on_screen(base, 50.0):
+			continue
+		var depthk := clampf((tp.y + 26.0) / 84.0, 0.0, 1.0)
+		_draw_prop(ci, t["k"], base, t["h"], depthk, rim, glow)
 
 
-## Near bank. `behind` draws the ground and the tufts behind the angler; the
-## second call draws the tufts in front so the angler sits inside the grass.
+func _draw_prop(ci: CanvasItem, kind: String, b: Vector2, h: float, depthk: float, rim: Color, glow: float) -> void:
+	match kind:
+		"pine":
+			var col := Color(0.20, 0.15, 0.30).lerp(Color(0.08, 0.06, 0.14), depthk)
+			Paint.pine(ci, b.x, b.y, h, col, rim if depthk > 0.4 else Color(0, 0, 0, 0))
+		"hard", "cotton", "alder":
+			var col := Color(0.17, 0.15, 0.22).lerp(Color(0.08, 0.08, 0.11), depthk)
+			if kind == "cotton":
+				col = Color(0.28, 0.26, 0.24).lerp(Color(0.46, 0.40, 0.32), glow * 0.6)
+			elif kind == "alder":
+				col = Color(0.18, 0.20, 0.16).lerp(Color(0.30, 0.32, 0.22), glow * 0.6)
+			ci.draw_rect(Rect2(b.x - 1, b.y - h * 0.45, 2, h * 0.45), Color(0.10, 0.08, 0.10))
+			Paint.ellipse(ci, b - Vector2(0, h * 0.62), h * 0.32, h * 0.30, col)
+			Paint.ellipse(ci, b - Vector2(-h * 0.08, h * 0.75), h * 0.2, h * 0.17, col.lightened(0.08))
+			ci.draw_rect(Rect2(b.x + h * 0.26, b.y - h * 0.72, 1, 3), rim)
+		"willow":
+			var col := Color(0.24, 0.26, 0.22).lerp(Color(0.40, 0.42, 0.30), glow * 0.7)
+			for k in 3:
+				Paint.ellipse(ci, b + Vector2(-4 + k * 4, -h * (0.4 + 0.12 * k)), h * 0.35, h * 0.4, col.darkened(0.1 * k))
+			ci.draw_rect(Rect2(b.x + 3, b.y - h, 1, 2), rim)
+		"sage":
+			var col := Color(0.38, 0.40, 0.34).lerp(Color(0.56, 0.56, 0.44), glow * 0.6)
+			Paint.ellipse(ci, b - Vector2(0, h * 0.4), h * 0.9, h * 0.5, col)
+		"juniper":
+			ci.draw_rect(Rect2(b.x, b.y - 2, 1, 2), Color(0.12, 0.08, 0.08))
+			Paint.ellipse(ci, b - Vector2(0, h * 0.55), h * 0.38, h * 0.45, Color(0.14, 0.18, 0.16))
+		"bush":
+			Paint.ellipse(ci, b + Vector2(0, 1), h * 1.3, h * 0.5, Color(0.05, 0.07, 0.07, 0.5))
+			Paint.ellipse(ci, b - Vector2(0, h * 0.5), h, h * 0.7, Color(0.14, 0.20, 0.16))
+			Paint.ellipse(ci, b - Vector2(-2, h * 0.75), h * 0.6, h * 0.4, Color(0.22, 0.30, 0.20))
+			ci.draw_rect(Rect2(b + Vector2(h * 0.5, -h), Vector2(1, 2)), Color(1.0, 0.65, 0.6, 0.7))
+		"sign":
+			ci.draw_rect(Rect2(b.x - 1, b.y - 12, 2, 12), Color(0.30, 0.20, 0.14))
+			var nm: String = spot["name"]
+			var w := PixelFont.width(nm) + 8
+			ci.draw_rect(Rect2(b.x - w / 2.0, b.y - 22, w, 11), Color(0.32, 0.22, 0.14))
+			ci.draw_rect(Rect2(b.x - w / 2.0 + 1, b.y - 21, w - 2, 9), Color(0.85, 0.75, 0.55), false, 1.0)
+			PixelFont.draw(ci, Vector2(b.x - w / 2.0 + 4, b.y - 19), nm, Color(0.95, 0.88, 0.7), 1, false)
+
+
 func _draw_near_bank(ci: CanvasItem, behind: bool) -> void:
 	var z := BANK_NEAR_Z
 	var adepth := angler.x + angler.y
+	var x0 := cam - 300.0
+	var x1 := cam + 800.0
 	if behind:
+		var top := Color(0.26, 0.31, 0.23)
+		var bot := Color(0.12, 0.15, 0.14)
+		if env == "madison":
+			top = Color(0.34, 0.34, 0.26)
+			bot = Color(0.18, 0.18, 0.15)
+		elif env == "deschutes":
+			top = Color(0.42, 0.36, 0.24)
+			bot = Color(0.22, 0.18, 0.14)
 		var y := WATER_BOT
 		while y < 560.0:
 			var k := clampf((y - WATER_BOT) / 200.0, 0.0, 1.0)
-			quad(ci, P(Vector2(-600, y), z), P(Vector2(900, y), z), P(Vector2(900, y + 12), z), P(Vector2(-600, y + 12), z),
-				Color(0.26, 0.31, 0.23).lerp(Color(0.12, 0.15, 0.14), k))
+			quad(ci, P(Vector2(x0, y), z), P(Vector2(x1, y), z), P(Vector2(x1, y + 12), z), P(Vector2(x0, y + 12), z), top.lerp(bot, k))
 			y += 12.0
-		ci.draw_line(P(Vector2(-600, WATER_BOT), z), P(Vector2(900, WATER_BOT), z), Color(0.34, 0.27, 0.28), 2.0)
-		for i in 26:
-			var sp := Vector2(-60 + Paint.h1(i + 500) * 480.0, WATER_BOT + 2 + Paint.h1(i + 600) * 6.0)
-			Paint.ellipse(ci, P(sp, z), 2 + Paint.h1(i) * 2, 1, Color(0.45, 0.40, 0.45))
-		# rock with the morning espresso
-		var cup := P(Vector2(262, 226), z)
+		ci.draw_line(P(Vector2(x0, WATER_BOT), z), P(Vector2(x1, WATER_BOT), z), Color(0.34, 0.27, 0.28), 2.0)
+		# a little rock with the morning espresso, near where you started
+		var cup := P(Vector2(start_x + 20, 226), z)
 		Paint.ellipse(ci, cup + Vector2(0, 2), 8, 4, Color(0.38, 0.34, 0.40))
 		ci.draw_rect(Rect2(cup + Vector2(-2, -5), Vector2(4, 4)), Color(0.92, 0.88, 0.80))
-		for i in 3:
-			var k := fmod(time * 0.5 + i * 0.33, 1.0)
-			ci.draw_rect(Rect2(cup + Vector2(sin(time * 2.0 + i) * 1.5, -7 - k * 10.0), Vector2.ONE), Color(1, 1, 1, 0.4 * (1.0 - k)))
-	for t in tufts:
+	var tuft_col := Color(0.42, 0.52, 0.32, 0.85)
+	if env == "deschutes":
+		tuft_col = Color(0.70, 0.60, 0.36, 0.85)
+	elif env == "madison":
+		tuft_col = Color(0.55, 0.56, 0.38, 0.85)
+	var rim := Color(1.0, 0.62, 0.6, 0.5)
+	for t in near_props:
 		var tp: Vector2 = t["p"]
+		if tp.x < x0 or tp.x > x1:
+			continue
 		if (tp.x + tp.y < adepth) != behind:
 			continue
 		var b := P(tp, z)
-		if b.x < -4 or b.x > W + 4 or b.y > H + 8 or b.y < 0:
+		if not on_screen(b, 30.0):
 			continue
-		if t["bush"]:
-			var bh: float = t["h"]
-			Paint.ellipse(ci, b + Vector2(0, 1), bh * 1.3, bh * 0.5, Color(0.05, 0.07, 0.07, 0.5))
-			Paint.ellipse(ci, b - Vector2(0, bh * 0.5), bh, bh * 0.7, Color(0.14, 0.20, 0.16))
-			Paint.ellipse(ci, b - Vector2(-2, bh * 0.75), bh * 0.6, bh * 0.4, Color(0.22, 0.30, 0.20))
-			ci.draw_rect(Rect2(b + Vector2(bh * 0.5, -bh), Vector2(1, 2)), Color(1.0, 0.65, 0.6, 0.7))
-			continue
-		var sway := 1.0 if sin(time * 1.2 + tp.x * 0.05) > 0.7 else 0.0
-		ci.draw_line(b, b + Vector2(sway, -t["h"]), Color(0.42, 0.52, 0.32, 0.85))
+		if t["k"] == "tuft":
+			var sway := 1.0 if sin(time * 1.2 + tp.x * 0.05) > 0.7 else 0.0
+			ci.draw_line(b, b + Vector2(sway, -t["h"]), tuft_col)
+		else:
+			_draw_prop(ci, t["k"], b, t["h"], 0.5, rim, 0.6)
 
 
 func _draw_angler(ci: CanvasItem) -> void:
 	var f := P(angler, BANK_NEAR_Z)
-	var lean := (elev - E_READY) * 1.2   # the body follows the rod a little
+	var lean := (elev - E_READY) * 1.2
 	var bx := f.x + roundf(-lean)
+	var step := 0.0
+	if walking and state in [S.READY, S.PICKUP]:
+		step = 1.0 if fmod(walk_t * 6.0, 2.0) < 1.0 else -1.0
 	var rim := Color(1.0, 0.72, 0.65)
 	Paint.ellipse(ci, f + Vector2(0, 1), 6, 2, Color(0.05, 0.06, 0.06, 0.5))
-	ci.draw_rect(Rect2(f.x - 3, f.y - 8, 6, 8), Color(0.30, 0.36, 0.32))      # waders
-	ci.draw_rect(Rect2(bx - 4, f.y - 16, 8, 8), Color(0.42, 0.42, 0.24))      # vest
-	ci.draw_rect(Rect2(bx - 3, f.y - 14, 6, 4), Color(0.32, 0.32, 0.18))      # pack
+	ci.draw_rect(Rect2(f.x - 3 + step, f.y - 8, 3, 8), Color(0.30, 0.36, 0.32))
+	ci.draw_rect(Rect2(f.x - step, f.y - 8, 3, 8), Color(0.27, 0.33, 0.30))
+	ci.draw_rect(Rect2(bx - 4, f.y - 16 - absf(step) * 0.0, 8, 8), Color(0.42, 0.42, 0.24))
+	ci.draw_rect(Rect2(bx - 3, f.y - 14, 6, 4), Color(0.32, 0.32, 0.18))
 	ci.draw_rect(Rect2(bx + 3, f.y - 16, 1, 8), rim)
-	ci.draw_rect(Rect2(bx - 2, f.y - 20, 4, 4), Color(0.30, 0.20, 0.16))      # head
-	ci.draw_rect(Rect2(bx - 4, f.y - 21, 8, 2), Color(0.66, 0.52, 0.34))      # hat brim
-	ci.draw_rect(Rect2(bx - 2, f.y - 23, 4, 2), Color(0.58, 0.44, 0.28))      # crown
+	ci.draw_rect(Rect2(bx - 2, f.y - 20, 4, 4), Color(0.30, 0.20, 0.16))
+	ci.draw_rect(Rect2(bx - 4, f.y - 21, 8, 2), Color(0.66, 0.52, 0.34))
+	ci.draw_rect(Rect2(bx - 2, f.y - 23, 4, 2), Color(0.58, 0.44, 0.28))
 	ci.draw_rect(Rect2(bx + 1, f.y - 23, 1, 2), rim)
 	var hs := P3(hand3)
-	ci.draw_line(Vector2(bx + 3, f.y - 15), hs, Color(0.42, 0.42, 0.24))      # arm
+	ci.draw_line(Vector2(bx + 3, f.y - 15), hs, Color(0.42, 0.42, 0.24))
 	var bend := 0.0
 	if state == S.FIGHT:
 		bend = clampf(fight.get("tension", 0.0), 0.0, 1.2)
 	elif state == S.BACKCAST:
-		bend = smoothstep(0.6, 1.0, cast_t) * 0.5        # rod loading
+		bend = smoothstep(0.6, 1.0, cast_t) * 0.5
 	elif state == S.FORWARD:
 		bend = (1.0 - smoothstep(0.0, 0.5, st_t / FWD_TIME)) * 0.6
+	elif flash_t > 0.0:
+		bend = 0.6
 	var ts := P3(tip3)
 	var mid := hs.lerp(ts, 0.5) + (ts - hs).orthogonal().normalized() * bend * 4.0
 	ci.draw_line(hs, mid, Color(0.28, 0.18, 0.12))
@@ -981,8 +1479,9 @@ func _draw_line3(ci: CanvasItem, line: PackedVector3Array, on_water: bool) -> vo
 	if line.size() != N + 1:
 		return
 	var line_c := Color(0.96, 0.90, 0.66)
+	if flash_t > 0.0:
+		line_c = Color(1, 1, 1)
 	var shadow := Color(0.02, 0.02, 0.08, 0.22)
-	# the line's shadow on the water sells the height
 	for i in N:
 		var a := line[i]
 		var b := line[i + 1]
@@ -991,10 +1490,10 @@ func _draw_line3(ci: CanvasItem, line: PackedVector3Array, on_water: bool) -> vo
 	for i in N:
 		var c := line_c
 		if i >= N - 3:
-			c.a = 0.5   # leader & tippet
+			c.a = 0.5
 		ci.draw_line(P3(line[i]), P3(line[i + 1]), c)
 	var fp := P3(line[N])
-	if on_water and state == S.DRIFT:
+	if on_water and rig == Rivers.DRY and state == S.DRIFT:
 		if drag_level > 0.3:
 			var back := (pts[N - 1] - fly).normalized()
 			var side := back.orthogonal()
@@ -1004,8 +1503,42 @@ func _draw_line3(ci: CanvasItem, line: PackedVector3Array, on_water: bool) -> vo
 				ci.draw_rect(Rect2(P(fly + o - side * (2 + k * 2)), Vector2.ONE), Color(1, 1, 1, 0.5 - k * 0.12))
 		ci.draw_rect(Rect2(fp - Vector2(1, 1), Vector2(3, 2)), Color(0.35, 0.25, 0.18))
 		ci.draw_rect(Rect2(fp + Vector2(0, -2), Vector2(1, 2)), Color(1, 1, 1))
+	elif on_water and rig == Rivers.STREAMER:
+		var a := 1.0 - fly_depth * 0.6
+		var wig := 1.0 if sin(time * 14.0) > 0.0 else 0.0
+		ci.draw_rect(Rect2(fp - Vector2(1, 1), Vector2(3, 2)), Color(0.20, 0.24, 0.14, a))
+		ci.draw_rect(Rect2(fp + Vector2(2, -wig), Vector2(2, 1)), Color(0.10, 0.10, 0.08, a))
 	elif not on_water:
 		ci.draw_rect(Rect2(fp, Vector2(2, 1)), Color(1, 1, 1, 0.8))
+
+
+func _draw_nymph_line(ci: CanvasItem) -> void:
+	var entry := nym + (hand2 - nym).normalized() * (4.0 + 6.0 * nym_depth)
+	var slack := gap < 2.0
+	var a := P3(tip3)
+	var prev := a
+	var sighter := Color(1.0, 0.55, 0.25) if twitch_t <= 0.0 else Color(1.0, 0.95, 0.4)
+	for i in range(1, 13):
+		var k := i / 12.0
+		var xy := rod_tip.lerp(entry, k)
+		var z := lerpf(tip3.z, 0.0, k)
+		if slack:
+			z -= sin(k * PI) * 4.0 * clampf(2.0 - gap, 0.0, 4.0) / 4.0
+			xy.x += sin(k * PI) * clampf(2.0 - gap, 0.0, 8.0)
+		var p := P(xy, maxf(0.0, z))
+		if twitch_t > 0.0 and k > 0.6:
+			p += Vector2(0, -1 if int(twitch_t * 40.0) % 2 == 0 else 0)
+		var col := sighter if k > 0.62 else Color(0.96, 0.90, 0.66, 0.9)
+		ci.draw_line(prev, p, col)
+		prev = p
+	# tippet down to the flies (fainter the deeper they go)
+	var e := P(entry)
+	var n := P(nym)
+	var dc := Color(0.9, 0.9, 1.0, 0.35 * (1.0 - nym_depth * 0.6))
+	for i in 4:
+		var k0 := i / 4.0
+		var k1 := (i + 0.5) / 4.0
+		ci.draw_line(e.lerp(n, k0), e.lerp(n, k1), dc)
 
 
 func _draw_fight_line(ci: CanvasItem) -> void:
@@ -1032,6 +1565,11 @@ func _draw_cast_cues(ci: CanvasItem) -> void:
 		for d in [Vector2(-5, 0), Vector2(5, 0), Vector2(0, -3), Vector2(0, 3)]:
 			ci.draw_rect(Rect2(tp + d, Vector2.ONE), c)
 		ci.draw_rect(Rect2(tp, Vector2.ONE), Color(c.r, c.g, c.b, c.a * 0.6))
+		if state == S.READY:
+			var wt := reach.type_at(target.x)
+			var s: float = Rivers.SUIT[wt][rig]
+			var qc := Color(0.6, 0.9, 0.7) if s >= 0.8 else (Color(0.95, 0.85, 0.6) if s >= 0.5 else Color(0.75, 0.65, 0.7))
+			PixelFont.draw(ci, tp + Vector2(7, -3), Rivers.WATER[wt]["name"], Color(qc.r, qc.g, qc.b, 0.85))
 	elif state == S.BACKCAST:
 		if absf(cast_t - 1.0) <= _cast_window() and air_pts.size() == N + 1:
 			var g := P3(air_pts[N])
@@ -1044,50 +1582,77 @@ func _draw_hud(ci: CanvasItem) -> void:
 	var cream := Color(1.0, 0.92, 0.84, 0.9)
 	var mins := 31 + int(time / 6.0)
 	PixelFont.draw(ci, Vector2(W - 44, 6), "%d:%02d AM" % [6 + mins / 60, mins % 60], cream)
-	PixelFont.draw(ci, Vector2(8, 6), "TROUT %d" % catch_count, cream)
+	PixelFont.draw(ci, Vector2(W - 44, 14), "TROUT %d" % catch_count, cream)
+	PixelFont.draw(ci, Vector2(8, 6), spot["name"], cream)
+	# rig selector
+	for i in 3:
+		var on := i == rig
+		var c: Color = RIG_COL[i]
+		c.a = 1.0 if on else 0.55
+		var lbl := ("> " if on else "  ") + "%d %s" % [i + 1, Rivers.METHOD_NAMES[i]]
+		PixelFont.draw(ci, Vector2(4, 15 + i * 7), lbl, c, 1, true)
 
 	if msg_t < 0.0:
 		var a := clampf(-msg_t, 0.0, 1.0)
-		PixelFont.draw_centered(ci, W / 2.0, 20, msg, Color(1, 0.94, 0.86, a))
+		PixelFont.draw_centered(ci, W / 2.0 + 30, 30, msg, Color(1, 0.94, 0.86, a))
 
-	if state == S.DRIFT or state == S.RISE:
-		var r := Rect2(W - 78, H - 14, 60, 3)
+	var r := Rect2(W - 78, H - 14, 60, 3)
+	if state == S.DRIFT or (state == S.TAKE and rig == Rivers.DRY):
 		PixelFont.draw(ci, Vector2(r.position.x - 26, r.position.y - 1), "DRIFT", cream)
 		ci.draw_rect(r, Color(0.1, 0.08, 0.14, 0.8))
 		var col := Color(0.6, 0.88, 0.72).lerp(Color(0.98, 0.48, 0.45), drag_level)
 		ci.draw_rect(Rect2(r.position, Vector2(maxf(2.0, r.size.x * drag_level), r.size.y)), col)
-		var word := "NATURAL" if drag_level < 0.25 else ("SOME DRAG" if drag_level < 0.5 else "DRAGGING")
+		var word := "NATURAL" if drag_level < 0.2 else ("SOME DRAG" if drag_level < 0.35 else "DRAGGING")
 		PixelFont.draw(ci, Vector2(r.position.x, r.position.y - 8), word, Color(col.r, col.g, col.b, 0.9))
+	elif state == S.STRIP or (state == S.TAKE and rig == Rivers.STREAMER):
+		PixelFont.draw(ci, Vector2(r.position.x - 34, r.position.y - 1), "STRIPS", cream)
+		ci.draw_rect(r, Color(0.1, 0.08, 0.14, 0.8))
+		for t in strips:
+			var k: float = clampf((time - t) / 3.0, 0.0, 1.0)
+			ci.draw_rect(Rect2(r.end.x - k * r.size.x - 1, r.position.y - 1, 2, 5), Color(0.95, 0.6, 0.5, 1.0 - k * 0.7))
+		var since := time - last_strip
+		PixelFont.draw(ci, Vector2(r.position.x, r.position.y - 8), "PAUSE..." if since > 0.25 and since < 1.2 else "", Color(0.95, 0.85, 0.7, 0.8))
+	elif state == S.NYMPH or (state == S.TAKE and rig == Rivers.NYMPH):
+		PixelFont.draw(ci, Vector2(r.position.x - 38, r.position.y - 1), "CONTACT", cream)
+		ci.draw_rect(r, Color(0.1, 0.08, 0.14, 0.8))
+		var gx := func(g: float) -> float: return r.position.x + clampf((g + 10.0) / 40.0, 0.0, 1.0) * r.size.x
+		ci.draw_rect(Rect2(gx.call(2.0), r.position.y, gx.call(16.0) - gx.call(2.0), r.size.y), Color(0.35, 0.6, 0.45, 0.8))
+		ci.draw_rect(Rect2(gx.call(gap) - 1, r.position.y - 2, 2, 7), cream)
+		var word := "SLACK" if gap < 2.0 else ("DRAGGING" if gap > 16.0 else "IN TOUCH")
+		PixelFont.draw(ci, Vector2(r.position.x, r.position.y - 8), word, cream)
 	elif state == S.FIGHT:
-		var r := Rect2(W - 16, 80, 4, 100)
+		var fr := Rect2(W - 16, 80, 4, 100)
 		var t: float = fight["tension"]
-		ci.draw_rect(r, Color(0.1, 0.08, 0.14, 0.85))
-		ci.draw_rect(Rect2(r.position.x, r.position.y, 4, r.size.y * 0.15), Color(0.55, 0.2, 0.2, 0.6))
-		var fh := clampf(t / 1.15, 0.0, 1.0) * r.size.y
+		ci.draw_rect(fr, Color(0.1, 0.08, 0.14, 0.85))
+		ci.draw_rect(Rect2(fr.position.x, fr.position.y, 4, fr.size.y * 0.15), Color(0.55, 0.2, 0.2, 0.6))
+		var fh := clampf(t / 1.15, 0.0, 1.0) * fr.size.y
 		var col := Color(0.6, 0.88, 0.72) if t < 0.85 else Color(0.98, 0.48, 0.45)
-		ci.draw_rect(Rect2(r.position.x, r.end.y - fh, 4, fh), col)
-		PixelFont.draw(ci, Vector2(r.position.x - 6, r.end.y + 4), "LINE", cream)
+		ci.draw_rect(Rect2(fr.position.x, fr.end.y - fh, 4, fh), col)
+		PixelFont.draw(ci, Vector2(fr.position.x - 6, fr.end.y + 4), "LINE", cream)
 
 	if show_hints:
 		var h := ""
 		match state:
-			S.READY: h = "AIM: MOUSE / ARROWS     HOLD SPACE: LIFT INTO THE BACKCAST"
+			S.READY: h = "A/D WALK   MOUSE OR W S Q E AIM   HOLD SPACE CAST   1-3 RIG   ESC MAP"
 			S.BACKCAST: h = "LET IT UNROLL BEHIND YOU... LET GO AS IT STRAIGHTENS"
-			S.DRIFT: h = "A/D: MEND UP / DOWNSTREAM     HOLD SPACE: PICK UP AND RECAST"
-			S.FIGHT: h = "HOLD SPACE: REEL     LET GO WHEN IT RUNS"
+			S.DRIFT: h = "A/D MEND UP / DOWNSTREAM   SPACE PICK UP AND RECAST"
+			S.STRIP: h = "TAP SPACE TO STRIP, THEN PAUSE   A/D MEND   HOLD SPACE RECAST"
+			S.NYMPH: h = "A/D LEAD THE FLIES WITH THE ROD TIP   SPACE SET OR RECAST"
+			S.FIGHT: h = "HOLD SPACE REEL   LET GO WHEN IT RUNS"
 		if h != "":
 			PixelFont.draw(ci, Vector2(8, H - 10), h, Color(1, 1, 1, 0.5))
 
 
 func _draw_card(ci: CanvasItem) -> void:
-	var r := Rect2(110, 62, 260, 128)
-	panel(ci, r, 0.88)
-	var sp: Dictionary = SPECIES[caught["species"]]
+	var r := Rect2(110, 58, 260, 136)
+	panel(ci, r, 0.9)
+	var sp: Dictionary = Rivers.SPECIES[caught["species"]]
 	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 10, sp["name"], Color(1.0, 0.9, 0.78), 2)
 	_draw_trout(ci, Vector2(W / 2.0, r.position.y + 58), 84, sp, caught["seed"], 2)
-	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 100, "%d INCHES" % caught["inches"], Color(0.95, 0.85, 0.85))
+	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 98, "%d INCHES   %s" % [caught["inches"], caught["method"]], Color(0.95, 0.85, 0.85))
+	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 108, "%s, %s" % [caught["spot"], caught["river"]], Color(0.8, 0.75, 0.8))
 	if st_t > 0.6:
-		PixelFont.draw_centered(ci, W / 2.0, r.position.y + 112, "SPACE - LET IT GO", Color(0.6, 0.9, 0.72))
+		PixelFont.draw_centered(ci, W / 2.0, r.position.y + 121, "SPACE - LET IT GO", Color(0.6, 0.9, 0.72))
 
 
 func _draw_trout(ci: CanvasItem, c: Vector2, L: int, sp: Dictionary, seed: int, s: int) -> void:
@@ -1111,7 +1676,7 @@ func _draw_trout(ci: CanvasItem, c: Vector2, L: int, sp: Dictionary, seed: int, 
 			if absf(v) > 1.0:
 				continue
 			if u > 0.94 and absf(y) < (u - 0.94) / 0.06 * Hh * 0.35:
-				continue  # tail fork
+				continue
 			var col: Color
 			if v < -0.25:
 				col = (sp["back"] as Color).lerp(sp["side"], (v + 1.0) / 0.75)
@@ -1122,26 +1687,25 @@ func _draw_trout(ci: CanvasItem, c: Vector2, L: int, sp: Dictionary, seed: int, 
 			if stripe.a > 0.0 and absf(v - 0.05) < 0.16 and u > 0.12 and u < 0.85:
 				col = col.lerp(Color(stripe.r, stripe.g, stripe.b), stripe.a)
 			if u > 0.18 and u < 0.2:
-				col = col.darkened(0.25)  # gill plate
+				col = col.darkened(0.25)
 			if absf(v) > 0.85:
 				col = col.darkened(0.2)
 			ci.draw_rect(Rect2(x0 + x * s, c.y + y * s, s, s), col)
-	for i in 46:
-		var u := r.randf_range(0.12, 0.92)
-		var v := r.randf_range(-0.9, 0.35)
-		var hb := Hh * pow(sin(PI * clampf(u / 0.84 * 0.92 + 0.06, 0.0, 1.0)), 0.6)
-		if u > 0.84:
-			hb = Hh * 0.4
-		var spot: Color = sp["spot"]
-		var spot2: Color = sp["spot2"]
-		if spot2.a > 0.0 and r.randf() < 0.3:
-			spot = spot2
-		ci.draw_rect(Rect2(x0 + floorf(u * L) * s, c.y + floorf(v * hb) * s, s, s), spot)
+	var spot_c: Color = sp["spot"]
+	if spot_c.a > 0.0:
+		for i in 46:
+			var u := r.randf_range(0.12, 0.92)
+			var v := r.randf_range(-0.9, 0.35)
+			var hb := Hh * pow(sin(PI * clampf(u / 0.84 * 0.92 + 0.06, 0.0, 1.0)), 0.6)
+			if u > 0.84:
+				hb = Hh * 0.4
+			var spc := spot_c
+			var spot2: Color = sp["spot2"]
+			if spot2.a > 0.0 and r.randf() < 0.3:
+				spc = spot2
+			ci.draw_rect(Rect2(x0 + floorf(u * L) * s, c.y + floorf(v * hb) * s, s, s), spc)
 	ci.draw_rect(Rect2(x0 + floorf(0.07 * L) * s, c.y - floorf(Hh * 0.25) * s, s, s), Color(0.05, 0.04, 0.04))
 	ci.draw_rect(Rect2(x0, c.y + s, 3 * s, s), (sp["back"] as Color).darkened(0.3))
 	for k in 4:
 		ci.draw_rect(Rect2(x0 + floorf((0.40 + k * 0.03) * L) * s, c.y - (Hh + 1 + k % 2) * s, s, s), (sp["back"] as Color).darkened(0.1))
 		ci.draw_rect(Rect2(x0 + floorf((0.50 + k * 0.03) * L) * s, c.y + (Hh + k % 2) * s, s, s), (sp["belly"] as Color).darkened(0.15))
-	if sp["slash"]:
-		for k in 4:
-			ci.draw_rect(Rect2(x0 + floorf((0.1 + k * 0.02) * L) * s, c.y + floorf(Hh * 0.75) * s, s, s), Color(0.9, 0.2, 0.15))

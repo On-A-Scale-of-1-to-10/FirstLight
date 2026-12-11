@@ -1,6 +1,13 @@
 extends GameScene
 
 var sky: ColorRect
+var choice := 0
+var mouse_moved := false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		mouse_moved = true
 
 
 func _ready() -> void:
@@ -13,8 +20,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	time += delta
 	set_sky(sky, 0.15 + 0.06 * sin(time * 0.15))
+	if Input.is_action_just_pressed("up") or Input.is_action_just_pressed("down"):
+		choice = 1 - choice
+	var mp := get_global_mouse_position()
+	for i in 2:
+		if Rect2(W / 2.0 - 90, 140 + i * 16, 180, 12).has_point(mp) and mouse_moved:
+			choice = i
 	if Input.is_action_just_pressed("act"):
-		done.emit("morning")
+		done.emit("morning" if choice == 0 else "map")
 	fg.queue_redraw()
 
 
@@ -35,5 +48,12 @@ func _draw_fg() -> void:
 
 	PixelFont.draw_centered(ci, W / 2.0, 70, "FIRST LIGHT", Color(1.0, 0.88, 0.78), 4)
 	PixelFont.draw_centered(ci, W / 2.0, 100, "A FLY FISHING MORNING", Color(0.9, 0.7, 0.8), 1)
-	if fmod(time, 1.4) < 0.9:
-		PixelFont.draw_centered(ci, W / 2.0, 150, "PRESS SPACE", Color(1, 1, 1, 0.85), 1)
+	var opts := ["BEGIN THE MORNING", "GO STRAIGHT TO THE WATER"]
+	for i in 2:
+		var on := i == choice
+		var y := 143 + i * 16
+		var c := Color(1, 0.95, 0.85) if on else Color(0.8, 0.7, 0.8, 0.6)
+		PixelFont.draw_centered(ci, W / 2.0, y, opts[i], c, 1)
+		if on and fmod(time, 1.2) < 0.85:
+			PixelFont.draw(ci, Vector2(W / 2.0 - PixelFont.width(opts[i]) / 2.0 - 10, y), ">", c)
+	PixelFont.draw_centered(ci, W / 2.0, 186, "UP / DOWN TO CHOOSE   SPACE TO START", Color(1, 1, 1, 0.4), 1, false)

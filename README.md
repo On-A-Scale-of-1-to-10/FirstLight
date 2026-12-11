@@ -1,8 +1,9 @@
 # First Light — a zen fly fishing morning (Godot 4.3 prototype)
 
 Wake up at 5:12, pull a shot of espresso, drive the Tacoma (rod tubes on the roof)
-toward a purple sunrise with classic rock on the radio, then fish Cedar Fork Creek.
-The fishing is built around two skills: **timing the cast** and **mending the line**.
+toward a purple sunrise with classic rock on the radio, then pick a named spot on one of
+three real rivers and fish it with a dry fly, a streamer or a euro nymph rig.
+You can also skip the morning and go straight to the water from the title screen.
 
 Everything is procedural: no image or audio files. All art is drawn in code at
 480x270 and scaled up with integer scaling. All sound is synthesized at runtime.
@@ -11,21 +12,47 @@ committing to an art pipeline.
 
 ## Run it
 - **Editor:** open `project.godot` in Godot 4.3+ and press F5.
-  Dev keys: F1–F4 jump to title / morning / drive / stream. F6 on the stream
+  Dev keys: F1–F5 jump to title / morning / drive / map / stream. F6 on the stream
   instantly hooks a fish (debug builds only).
 - **Browser:** serve the `web/` folder with any static server
   (`python3 -m http.server` inside it) and open `index.html`.
-  `index.html?scene=stream` jumps straight to the creek.
+  `index.html?scene=map` opens the map; `?scene=stream&river=1&spot=0` drops you at
+  Three Dollar Bridge (rivers 0-2, spots 0-3).
   It's exported *without* threads, so it works on itch.io without special headers.
 
 ## Controls
 | | |
 |---|---|
-| Space / Enter / left click | the main action (wake, grind, pull, cast, pick up, reel) |
-| Mouse or arrows | aim the cast |
-| A / Left | mend upstream |
-| D / Right | mend downstream |
+| Space / Enter / left click | the main action (cast, strip, set the hook, reel) |
+| A / D (Left / Right) | walk the bank; during a drift: mend, or lead the nymph |
+| Mouse, or W / S / Q / E | aim the cast (across / along the river) |
+| 1 / 2 / 3 or Tab | dry fly / streamer / euro nymph |
+| Esc or M | back to the map |
 | H | toggle hints |
+
+## Rivers and spots
+Courses are stylized from real coordinates; spot names are what anglers actually call them.
+
+| River | Spots |
+|---|---|
+| **Beaverkill** (Catskills, NY) | Junction Pool, Barnhart's Pool, Hendrickson's Pool, Cairns Pool |
+| **Madison** (Montana) | Three Dollar Bridge, Lyons Bridge, McAtee Bridge, Varney Bridge |
+| **Deschutes** (lower river, Oregon) | Mecca Flat, Trout Creek, Harpham Flat, Blue Hole |
+
+Each spot is a walkable reach of 1,100-1,300 world units built from water types
+(`scripts/rivers.gd`). Each river has its own scenery: hardwoods and Catskill hills, sage,
+willows and the snowcapped Madison Range, or basalt rimrock and juniper on the Deschutes.
+
+| Water | Looks like | Best for |
+|---|---|---|
+| Riffle | fast, shallow, twinkling chop | euro nymph |
+| Pocket water | boulders with pillows and soft pockets behind them | euro nymph |
+| Run | medium depth and speed | everything, streamers especially |
+| Pool | deep, dark, slow | streamer |
+| Glassy flat | slow, smooth, reflective; fish see everything | dry fly |
+
+The water type under your aim point is shown next to the reticle, green when it suits the
+rig you have on. Fish are only visible in clear, slow water. In broken water you have to read it.
 
 ## How the systems work
 **Espresso → calm.** Grind (release at 18 g), tamp (press when the needle is level),
@@ -59,6 +86,27 @@ drift over a fish gets a rise. If you drag the fly over a fish, it gets wary and
 bolts. In bot testing, a perfect caster who never mended got 0 rises in 13 casts. The
 same caster mending got 11 in 12.
 
+**Dry fly.** Fish rise only to a fly drifting with almost no drag, and only when they're
+feeding. Watch for **refusals**: a small bulge with no take. Strike on one and you've
+blown it. Landing the line over a fish ("lining" it) or slapping a cast near one
+spooks it, especially on glassy water.
+
+**Streamer.** Cast across, let it sink, then tap Space to strip. A moving fly draws a
+follow; you'll see the shadow chasing. Fish eat on the **pause** after a few strips.
+Strip nonstop and they give up; pause too long and they lose interest; they often turn
+away at your feet. On the thump, strip-set (tap) immediately. Hold Space to recast.
+
+**Euro nymph.** A short lob upstream. The flies sink, then tick along the bottom slower
+than the surface current. A/D swings the rod to *lead* them. The CONTACT meter shows
+whether you're in touch. Get too far ahead and you drag the flies up off the bottom (no
+takes, and fish get wary). Fall behind and you're slack, so you can't see the orange sighter
+twitch when a fish eats. Set on the twitch.
+
+Bot results with perfect casting (3-4 minute sessions):
+dry fly at Cairns with mends 7 fish in 15 casts; euro nymph at Hendrickson's with
+good contact 5 in 16, sloppy contact 0 hooked; streamer at McAtee with a strip-pause
+rhythm 5 in 25, nonstop stripping 0 in 30. Real hands will do worse.
+
 **The take.** After the rise, wait a beat (~0.1 s), then lift. Too quick pulls it out of
 the fish's mouth, and too slow means it spits the fly. To fight the fish, hold to reel
 while it rests and ease off when it runs. Too much tension for too long snaps the
@@ -73,7 +121,11 @@ scripts/paint.gd      pixel painting helpers (pines, ridges, ellipses, rings)
 scripts/pixel_font.gd 3x5 bitmap font
 shaders/sky.gdshader  the purple sunrise (progress 0 night -> 1 sunrise -> 1.5 morning)
 shaders/post.gdshader Bayer dither + posterize + violet shadows + vignette over everything
-scenes/*.gd           title, morning, drive, stream
+scripts/rivers.gd     the three rivers: lat/lon courses, named spots, water types,
+                      method suitability, species per river
+scripts/reach.gd      builds a walkable reach from a spot: current field, rocks, baked
+                      water texture (drawn through the iso transform)
+scenes/*.gd           title, morning, drive, map, stream
 ```
 
 ## Getting closer to Children of Morta
@@ -95,7 +147,7 @@ add a band-pass `AudioEffectFilter` on a "Radio" bus, and keep `synth.gd` for am
 and FX. Browsers block sound until the first click or keypress; the title screen covers that.
 
 ## Ideas for next steps
-- A fly box: dry fly / nymph / streamer, each with different drift depth and line reading.
+- Fly patterns within each method (size and color matched to a hatch chart per river).
 - Hatch timing tied to the clock (rises intensify as the sun hits the water).
-- Wade to different spots on the creek (a few hand-designed runs).
-- A journal page with the morning's catches sketched in.
+- Wading out into the river, and fishing the far bank.
+- A journal page with the morning's catches sketched in (catches are already recorded).
