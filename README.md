@@ -12,8 +12,8 @@ committing to an art pipeline.
 
 ## Run it
 - **Editor:** open `project.godot` in Godot 4.3+ and press F5.
-  Dev keys: F1–F5 jump to title / morning / drive / map / stream. F6 on the stream
-  instantly hooks a fish (debug builds only).
+  Dev keys: F1–F5 jump to title / morning / drive / map / stream. On the stream, F6
+  instantly hooks a fish and F7 skips ahead to the first hatch (debug builds only).
 - **Browser:** serve the `web/` folder with any static server
   (`python3 -m http.server` inside it) and open `index.html`.
   `index.html?scene=map` opens the map; `?scene=stream&river=1&spot=0` drops you at
@@ -26,7 +26,10 @@ committing to an art pipeline.
 | Space / Enter / left click | the main action (cast, strip, set the hook, reel) |
 | A / D (Left / Right) | walk the bank; during a drift: mend, or lead the nymph |
 | Mouse, or W / S / Q / E | aim the cast (across / along the river) |
-| 1 / 2 / 3 or Tab | dry fly / streamer / euro nymph |
+| 1 / 2 / 3 or Tab | dry fly / streamer / euro nymph (each remembers its last fly) |
+| R | flip a rock: the rock's underside in one hand, your fly box in the other |
+| B | watch the bugs in the air, fly box in hand |
+| F | just open the fly box |
 | Esc or M | back to the map |
 | H | toggle hints |
 
@@ -40,7 +43,10 @@ Courses are stylized from real coordinates; spot names are what anglers actually
 | **Deschutes** (lower river, Oregon) | Mecca Flat, Trout Creek, Harpham Flat, Blue Hole |
 
 Each spot is a walkable reach of 1,100-1,300 world units built from water types
-(`scripts/rivers.gd`). Each river has its own scenery: hardwoods and Catskill hills, sage,
+(`scripts/rivers.gd`). The river bends: the sim runs in straight river coordinates and
+`Reach.warp_y()` bends and widens it only for drawing, so pools swell out into the bends and
+riffles pinch in. Downed trees angle out from the banks. They break the current, fish hold
+off their tips, and a sunk nymph or streamer can snag on one. Each river has its own scenery: hardwoods and Catskill hills, sage,
 willows and the snowcapped Madison Range, or basalt rimrock and juniper on the Deschutes.
 
 | Water | Looks like | Best for |
@@ -107,6 +113,24 @@ dry fly at Cairns with mends 7 fish in 15 casts; euro nymph at Hendrickson's wit
 good contact 5 in 16, sloppy contact 0 hooked; streamer at McAtee with a strip-pause
 rhythm 5 in 25, nonstop stripping 0 in 30. Real hands will do worse.
 
+**Matching the hatch** (`scripts/bugs.gd`). Every river has its own bugs: Hendricksons,
+Sulphurs and caddis on the Beaverkill; PMDs, caddis, golden stones and salmonflies on the
+Madison; caddis and salmonflies on the Deschutes. Each water type favors different food
+(caddis and stoneflies in riffles and pockets, mayflies and midges in slow water).
+- **Flip a rock (R):** the critters under it are a sample of what's drifting in the water
+  where you stand. Nothing is labeled. Compare the nymphs to the flies in your box by shape,
+  size and color, and tie one on. You get a verdict ("A DEAD RINGER", "THE RIGHT IDEA,
+  WRONG SIZE"...). Sculpins and crayfish under the rock mean a streamer is a good idea.
+- **Hatches** come off on a schedule you can't see. A minute or so before one, that bug's
+  nymphs get active (and show up on rocks). During it, adults fill the air, fish rise more
+  often, and swallows start working the water.
+- **Watch the bugs (B):** a close look at what's flying. Match the dun, caddis or stonefly
+  in your dry fly box.
+- A matched fly multiplies takes by up to 1.8x. The wrong fly drops them to about 0.35x and
+  draws more refusals. Generic patterns (Parachute Adams, Hare's Ear, Woolly Bugger) sit in
+  between. In bot tests, a hatch-matched dry caught 12 fish in 19 casts against 10 in 27 with
+  an Adams. A matched nymph at Trout Creek hooked 5 in 27, against 0 in 35 with a Hare's Ear.
+
 **The take.** After the rise, wait a beat (~0.1 s), then lift. Too quick pulls it out of
 the fish's mouth, and too slow means it spits the fly. To fight the fish, hold to reel
 while it rests and ease off when it runs. Too much tension for too long snaps the
@@ -123,8 +147,10 @@ shaders/sky.gdshader  the purple sunrise (progress 0 night -> 1 sunrise -> 1.5 m
 shaders/post.gdshader Bayer dither + posterize + violet shadows + vignette over everything
 scripts/rivers.gd     the three rivers: lat/lon courses, named spots, water types,
                       method suitability, species per river
-scripts/reach.gd      builds a walkable reach from a spot: current field, rocks, baked
-                      water texture (drawn through the iso transform)
+scripts/reach.gd      builds a walkable reach from a spot: current field, rocks, logs,
+                      bends (display warp), baked water texture
+scripts/bugs.gd       insects, river food webs, the 19 flies, match scoring, and the
+                      procedural pixel art for flies, nymphs and adults
 scenes/*.gd           title, morning, drive, map, stream
 ```
 
@@ -147,7 +173,7 @@ add a band-pass `AudioEffectFilter` on a "Radio" bus, and keep `synth.gd` for am
 and FX. Browsers block sound until the first click or keypress; the title screen covers that.
 
 ## Ideas for next steps
-- Fly patterns within each method (size and color matched to a hatch chart per river).
-- Hatch timing tied to the clock (rises intensify as the sun hits the water).
+- Tie your own flies at the kitchen table before the drive.
+- Spinner falls in the evening, terrestrials in summer.
 - Wading out into the river, and fishing the far bank.
 - A journal page with the morning's catches sketched in (catches are already recorded).

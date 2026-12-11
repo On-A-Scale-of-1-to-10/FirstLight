@@ -18,7 +18,10 @@ var base := PackedFloat32Array()
 var wid := PackedFloat32Array()
 var depth := PackedFloat32Array()
 var tidx := PackedInt32Array()
+var center := PackedFloat32Array()   # display-only lateral offset of the river
+var wscale := PackedFloat32Array()   # display-only width scale
 var rocks: Array = []
+var logs: Array = []
 var buckets := {}
 var env := "catskill"
 
@@ -66,7 +69,29 @@ func build(spot: Dictionary, env_name: String, rng: RandomNumberGenerator) -> vo
 	base = outs[1]
 	wid = outs[2]
 	depth = outs[3]
+	# meanders + width: pools and flats spread out, riffles pinch in
+	center.resize(n)
+	wscale.resize(n)
+	var ph1 := rng.randf() * TAU
+	var ph2 := rng.randf() * TAU
+	var amp1 := rng.randf_range(34.0, 50.0)
+	var amp2 := rng.randf_range(10.0, 18.0)
+	var wraw := PackedFloat32Array()
+	wraw.resize(n)
+	var wmap := {"riffle": 0.86, "run": 1.0, "pool": 1.2, "glassy": 1.08, "pocket": 0.95}
+	for i in n:
+		var wx := i * RES - PAD
+		center[i] = sin(wx / 520.0 * TAU + ph1) * amp1 + sin(wx / 210.0 * TAU + ph2) * amp2
+		wraw[i] = wmap[TYPES[tidx[i]]]
+	for i in n:
+		var sum := 0.0
+		var cnt := 0
+		for j in range(maxi(0, i - 14), mini(n, i + 15)):
+			sum += wraw[j]
+			cnt += 1
+		wscale[i] = sum / cnt
 	_make_rocks(rng)
+	_make_logs(rng)
 
 
 func type_at_raw(x: float) -> String:
@@ -122,8 +147,82 @@ func _make_rocks(rng: RandomNumberGenerator) -> void:
 			add_rock(Vector2(rx, lerpf(WATER_TOP, WATER_BOT, u)), rng.randf_range(rmin, rmax))
 
 
-func add_rock(p: Vector2, r: float) -> void:
-	var rock := {"p": p, "r": r}
+func _make_logs(rng: RandomNumberGenerator) -> void:
+	logs.clear()
+	var x := rng.randf_range(80.0, 220.0)
+	while x < length - 60.0:
+		var far := rng.randf() < 0.5
+		var y0 := WATER_TOP - 3.0 if far else WATER_BOT + 3.0
+		var into := 1.0 if far else -1.0
+		var L := rng.randf_range(32.0, 58.0)
+		var ang := rng.randf_range(0.35, 0.8)   # angled downstream, like a fallen tree
+		var p0 := Vector2(x, y0)
+		var p1 := p0 + Vector2(cos(ang), sin(ang) * into) * L
+		logs.append({"p0": p0, "p1": p1, "r": rng.randf_range(2.2, 3.2), "seed": rng.randi()})
+		# the log breaks the current like a row of rocks
+		var k := 0.15
+		while k <= 1.0:
+			var q := p0.lerp(p1, k)
+			if q.y > WATER_TOP + 2 and q.y < WATER_BOT - 2:
+				add_rock(q, 3.5, true)
+			k += 0.15
+		x += rng.randf_range(260.0, 420.0)
+
+
+func log_dist(p: Vector2) -> float:
+	var best := 999.0
+	for lg in logs:
+		var a: Vector2 = lg["p0"]
+		var b: Vector2 = lg["p1"]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+func center_at(x: float) -> float:
+	var f := (x + PAD) / RES
+	var i := clampi(int(f), 0, center.size() - 2)
+	return lerpf(center[i], center[i + 1], clampf(f - i, 0.0, 1.0))
+
+
+func wscale_at(x: float) -> float:
+	var f := (x + PAD) / RES
+	var i := clampi(int(f), 0, wscale.size() - 2)
+	return lerpf(wscale[i], wscale[i + 1], clampf(f - i, 0.0, 1.0))
+
+
+## River coordinates -> display coordinates (bends + width), x unchanged.
+func warp_y(x: float, y: float) -> float:
+	var mid := (WATER_TOP + WATER_BOT) * 0.5
+	var half := (WATER_BOT - WATER_TOP) * 0.5
+	var c := center_at(x)
+	var ws := wscale_at(x)
+	var top := c + mid - half * ws
+	var bot := c + mid + half * ws
+	if y <= WATER_TOP:
+		return y + (top - WATER_TOP)
+	if y >= WATER_BOT:
+		return y + (bot - WATER_BOT)
+	return lerpf(top, bot, (y - WATER_TOP) / (WATER_BOT - WATER_TOP))
+
+
+func unwarp_y(x: float, dy: float) -> float:
+	var mid := (WATER_TOP + WATER_BOT) * 0.5
+	var half := (WATER_BOT - WATER_TOP) * 0.5
+	var c := center_at(x)
+	var ws := wscale_at(x)
+	var top := c + mid - half * ws
+	var bot := c + mid + half * ws
+	if dy <= top:
+		return dy - (top - WATER_TOP)
+	if dy >= bot:
+		return dy - (bot - WATER_BOT)
+	return lerpf(WATER_TOP, WATER_BOT, (dy - top) / (bot - top))
+
+
+func add_rock(p: Vector2, r: float, hidden := false) -> void:
+	var rock := {"p": p, "r": r, "hidden": hidden}
 	rocks.append(rock)
 	var b := int(floor(p.x / 64.0))
 	for k in [b - 1, b]:

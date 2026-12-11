@@ -14,7 +14,7 @@ extends GameScene
 ##              too far ahead drags them off the bottom, behind leaves slack
 ##              and you can't see the sighter twitch. Set on the twitch.
 
-enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP }
+enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX }
 
 const A := 0.85
 const OX := 182.9
@@ -47,6 +47,7 @@ var env := "catskill"
 var reach := Reach.new()
 var water_tex: ImageTexture
 var cam := 0.0
+var cam_y := 0.0
 var walk_t := 0.0
 var walking := false
 var start_x := 300.0
@@ -127,6 +128,22 @@ var sky: ColorRect
 var sky_p := 1.0
 var rng := RandomNumberGenerator.new()
 
+# flies + hatches
+var fly_id := "adams"
+var last_fly := ["adams", "bugger", "hares_ear"]
+var fly_mult := 1.0
+var food_base: Dictionary = {}
+var hatches: Array = []
+var air_bugs: Array = []
+var ov_t := 0.0
+var box_side := 0
+var box_cur := 0
+var rock_bugs: Array = []
+var rock_food: Dictionary = {}
+var rock_water := "riffle"
+var air_close: Array = []
+var drips: Array = []
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -139,10 +156,24 @@ func _ready() -> void:
 	reach.build(spot, env, rng)
 	water_tex = reach.bake()
 	rig = int(spot["best"])
+	fly_id = last_fly[rig]
+	food_base = Bugs.RIVER_FOOD[river["id"]]["food"]
+	var hl: Array = (Bugs.RIVER_FOOD[river["id"]]["hatches"] as Array).duplicate()
+	for i in hl.size():
+		var j := rng.randi() % hl.size()
+		var tmp = hl[i]
+		hl[i] = hl[j]
+		hl[j] = tmp
+	var t0 := rng.randf_range(45.0, 100.0)
+	for k in 4:
+		var dur := rng.randf_range(170.0, 260.0)
+		hatches.append({"bug": hl[k % hl.size()], "t0": t0, "t1": t0 + dur})
+		t0 += dur + rng.randf_range(50.0, 110.0)
 	var sseg: Dictionary = reach.segs[clampi(int(spot.get("start", 0)), 0, reach.segs.size() - 1)]
 	start_x = clampf((sseg["x0"] + sseg["x1"]) * 0.5, 80.0, reach.length - 80.0)
 	angler.x = start_x
 	cam = angler.x - 250.0
+	cam_y = reach.warp_y(angler.x, angler.y) - angler.y
 	_update_hand()
 
 	sky = make_sky(Rect2(0, 0, W, H), 0.55, sky_p)
@@ -169,7 +200,8 @@ func _ready() -> void:
 # ================================================================ projection
 func P(w: Vector2, z := 0.0) -> Vector2:
 	var x := w.x - cam
-	return Vector2(OX + (x - w.y) * A, OY + (x + w.y) * A * 0.5 - z * A).floor()
+	var y := reach.warp_y(w.x, w.y) - cam_y
+	return Vector2(OX + (x - y) * A, OY + (x + y) * A * 0.5 - z * A).floor()
 
 
 func P3(v: Vector3) -> Vector2:
@@ -179,11 +211,45 @@ func P3(v: Vector3) -> Vector2:
 func unP(s: Vector2) -> Vector2:
 	var u := (s.x - OX) / A
 	var v := (s.y - OY) / (A * 0.5)
-	return Vector2((u + v) * 0.5 + cam, (v - u) * 0.5)
+	var dx := (u + v) * 0.5 + cam
+	return Vector2(dx, reach.unwarp_y(dx, (v - u) * 0.5 + cam_y))
+
+
+## Fills a band between two river-space rows (y0 at z0, y1 at z1), following the bends.
+func fill_band(ci: CanvasItem, x0: float, x1: float, y0: float, z0: float, y1: float, z1: float, col: Color, step := 12.0) -> void:
+	var cols := PackedColorArray([col, col, col, col])
+	var x := x0
+	var a0 := P(Vector2(x, y0), z0)
+	var b0 := P(Vector2(x, y1), z1)
+	while x < x1:
+		var xn := minf(x + step, x1)
+		var a1 := P(Vector2(xn, y0), z0)
+		var b1 := P(Vector2(xn, y1), z1)
+		ci.draw_primitive(PackedVector2Array([a0, a1, b1, b0]), cols, PackedVector2Array())
+		a0 = a1
+		b0 = b1
+		x = xn
+
+
+func edge_line(ci: CanvasItem, x0: float, x1: float, y: float, z: float, col: Color, width := 1.0, step := 12.0) -> void:
+	var prev := P(Vector2(x0, y), z)
+	var x := x0 + step
+	while x <= x1:
+		var p := P(Vector2(x, y), z)
+		ci.draw_line(prev, p, col, width)
+		prev = p
+		x += step
 
 
 func quad(ci: CanvasItem, a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
-	ci.draw_colored_polygon(PackedVector2Array([a, b, c, d]), col)
+	ci.draw_primitive(PackedVector2Array([a, b, c, d]), PackedColorArray([col, col, col, col]), PackedVector2Array())
+
+
+## Fan-fills a small convex shape without triangulation (never errors on thin shapes).
+func fan(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
+	var cols := PackedColorArray([col, col, col])
+	for i in range(1, pts.size() - 1):
+		ci.draw_primitive(PackedVector2Array([pts[0], pts[i], pts[i + 1]]), cols, PackedVector2Array())
 
 
 func on_screen(s: Vector2, margin := 40.0) -> bool:
@@ -260,6 +326,13 @@ func _spawn_fish(s: Dictionary) -> Dictionary:
 		if options.size() > 0:
 			var r: Dictionary = options[rng.randi() % options.size()]
 			p = (r["p"] as Vector2) + Vector2(8.0 + r["r"], rng.randf_range(-2, 2))
+			placed = true
+	if not placed and reach.logs.size() > 0 and rng.randf() < 0.3:
+		var lgs: Array = reach.logs.filter(func(l): return l["p1"].x > s["x0"] and l["p1"].x < s["x1"])
+		if lgs.size() > 0:
+			var lg: Dictionary = lgs[rng.randi() % lgs.size()]
+			p = (lg["p1"] as Vector2) + Vector2(10, 0)
+			p.y = clampf(p.y, WATER_TOP + 6, WATER_BOT - 6)
 			placed = true
 	if not placed:
 		var lanes := [0.22, 0.32, 0.40, 0.72, 0.80]
@@ -359,13 +432,20 @@ func _process(delta: float) -> void:
 	set_sky(sky, sky_p)
 	if Input.is_action_just_pressed("hints"):
 		show_hints = not show_hints
-	if Input.is_action_just_pressed("back") and state != S.FIGHT:
+	if Input.is_action_just_pressed("back") and state in [S.READY, S.PICKUP]:
 		done.emit("map")
+	if OS.is_debug_build() and Input.is_key_pressed(KEY_F7) and hatches.size() > 0 and _hatch()["k"] < 0.5:
+		time = hatches[0]["t0"] + 50.0  # dev: skip ahead to the first hatch
 	if OS.is_debug_build() and Input.is_key_pressed(KEY_F6) and state == S.READY:
 		fly = target
 		rise_fish = fish[0]
 		_hook()
 
+	if Bugs.fly(fly_id)["method"] != rig:
+		fly_id = last_fly[rig]
+	var at := fly if state in [S.DRIFT, S.STRIP, S.NYMPH, S.TAKE] else target
+	fly_mult = _fly_mult(at)
+	_update_air(delta)
 	_update_world(delta)
 	match state:
 		S.READY: _st_ready(delta)
@@ -380,7 +460,9 @@ func _process(delta: float) -> void:
 		S.LANDED: _st_landed(delta)
 		S.RELEASE: _st_release(delta)
 		S.PICKUP: _st_pickup(delta)
+		S.ROCK, S.STUDY, S.BOX: _st_overlay(delta)
 	cam = lerpf(cam, angler.x - 250.0, minf(1.0, delta * 3.0))
+	cam_y = lerpf(cam_y, reach.warp_y(angler.x, angler.y) - angler.y, minf(1.0, delta * 3.0))
 	fg.queue_redraw()
 
 
@@ -431,8 +513,9 @@ func _update_world(delta: float) -> void:
 
 	natural_rise_t -= delta
 	if natural_rise_t <= 0.0:
-		natural_rise_t = rng.randf_range(4.0, 10.0)
-		var risers := fish.filter(func(f): return f["spook"] <= 0.0 and f["mood"] > 0.6 and f["wtype"] in ["glassy", "pool", "run"])
+		var hk: float = _hatch()["k"]
+		natural_rise_t = rng.randf_range(4.0, 10.0) / (1.0 + 4.0 * hk)
+		var risers := fish.filter(func(f): return f["spook"] <= 0.0 and (f["mood"] > 0.6 or hk > 0.3) and f["wtype"] in ["glassy", "pool", "run", "riffle"])
 		if risers.size() > 0 and state != S.FIGHT:
 			var f: Dictionary = risers[rng.randi() % risers.size()]
 			_ring(f["p"], 9.0, 2.4, 0.7)
@@ -495,7 +578,18 @@ func _st_ready(delta: float) -> void:
 		new_rig = (rig + 1) % 3
 	if new_rig != rig:
 		rig = new_rig
-		_say("RIGGED UP: " + Rivers.METHOD_NAMES[rig], 1.8)
+		fly_id = last_fly[rig]
+		var nf := Bugs.fly(fly_id)
+		_say("RIGGED UP: %s  (%s #%d)" % [Rivers.METHOD_NAMES[rig], nf["name"], nf["hook"]], 2.0)
+	if Input.is_action_just_pressed("flip"):
+		_open_overlay(S.ROCK)
+		return
+	if Input.is_action_just_pressed("study"):
+		_open_overlay(S.STUDY)
+		return
+	if Input.is_action_just_pressed("flybox"):
+		_open_overlay(S.BOX)
+		return
 	if Input.is_action_just_pressed("act"):
 		_begin_backcast(air_pts)
 
@@ -841,11 +935,12 @@ func _fish_dry(delta: float) -> void:
 			if f["wary"] > 1.0:
 				_spook(f)
 				_say("THE FLY DRAGGED. IT WASN'T FOOLED.", 2.4)
-		elif drift_t > 0.5 and f["mood"] > 0.35:
+		elif drift_t > 0.5 and maxf(f["mood"], _hatch()["k"]) > 0.35:
+			var mood := maxf(f["mood"], _hatch()["k"] * 0.95)
 			var chance: float = delta * 1.15 * _suit(f, Rivers.DRY) * (1.0 - drag_level / 0.35) * (0.6 + 0.5 * calm) \
-				* (1.0 - f["wary"] * 0.7) * f["mood"]
+				* (1.0 - f["wary"] * 0.7) * mood * fly_mult
 			if rng.randf() < chance:
-				var refusal: bool = rng.randf() < 0.28 + f["wary"] * 0.4 + drag_level
+				var refusal: bool = rng.randf() < 0.28 + f["wary"] * 0.4 + drag_level + clampf((1.4 - fly_mult) * 0.2, 0.0, 0.3)
 				_start_take(f, "refusal" if refusal else "dry")
 				return
 
@@ -870,6 +965,8 @@ func _st_strip(delta: float) -> void:
 			holding = false
 	fly_depth = minf(1.0, fly_depth + delta * 0.5)
 	_simulate_line(delta, 0.55)
+	if _snag_check(fly, fly_depth, delta):
+		return
 	_fish_streamer(delta)
 	if state != S.STRIP:
 		return
@@ -905,7 +1002,7 @@ func _fish_streamer(delta: float) -> void:
 					f["wary"] += 0.4
 					_say("IT FOLLOWED TO YOUR FEET AND TURNED AWAY.", 2.4)
 			elif since > 0.25 and since < 0.9:
-				var chance: float = delta * 2.2 * suit * (0.6 + 0.4 * calm) * (1.0 - f["wary"] * 0.6)
+				var chance: float = delta * 2.2 * suit * (0.6 + 0.4 * calm) * (1.0 - f["wary"] * 0.6) * fly_mult
 				if rng.randf() < chance:
 					_start_take(f, "streamer")
 					return
@@ -916,7 +1013,7 @@ func _fish_streamer(delta: float) -> void:
 				f["chase"] = false
 				_say("TOO FAST. IT GAVE UP THE CHASE. TRY PAUSING.", 2.4)
 		elif d < 45.0 and fly_speed > 6.0 and fly_depth > 0.3 and f["mood"] > 0.3:
-			var notice: float = delta * 1.3 * suit * f["mood"] * (1.0 - f["wary"])
+			var notice: float = delta * 1.3 * suit * f["mood"] * (1.0 - f["wary"]) * fly_mult
 			if rng.randf() < notice:
 				f["chase"] = true
 
@@ -926,6 +1023,8 @@ func _st_nymph(delta: float) -> void:
 	drift_t += delta
 	_nymph_sim(delta, true)
 	if state != S.NYMPH:
+		return
+	if _snag_check(nym, nym_depth, delta):
 		return
 	if Input.is_action_just_pressed("act"):
 		_begin_backcast(_nymph_line3())
@@ -959,7 +1058,7 @@ func _nymph_sim(delta: float, allow_takes: bool) -> void:
 		if gap > 16.0:
 			f["wary"] += delta * 0.8
 		elif nym_depth > 0.6 and f["mood"] > 0.25:
-			var chance: float = delta * 1.4 * _suit(f, Rivers.NYMPH) * f["mood"] * (1.0 - f["wary"] * 0.7) * (0.7 + 0.4 * calm)
+			var chance: float = delta * 1.4 * _suit(f, Rivers.NYMPH) * maxf(f["mood"], _prehatch()["k"]) * (1.0 - f["wary"] * 0.7) * (0.7 + 0.4 * calm) * fly_mult
 			if rng.randf() < chance:
 				_start_take(f, "nymph")
 				return
@@ -1189,9 +1288,12 @@ func _draw_fg() -> void:
 		_draw_line3(ci, air_pts, false)
 	_draw_cast_cues(ci)
 	_draw_near_bank(ci, false)
+	_draw_air(ci)
 	_draw_hud(ci)
 	if state == S.LANDED:
 		_draw_card(ci)
+	if state in [S.ROCK, S.STUDY, S.BOX]:
+		_draw_overlay(ci)
 
 
 func _draw_backdrop(ci: CanvasItem, glow: float) -> void:
@@ -1209,9 +1311,9 @@ func _draw_backdrop(ci: CanvasItem, glow: float) -> void:
 					continue
 				var top := Vector2(x, 128.0 - pk["h"])
 				var w: float = pk["w"]
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w, 170), top, Vector2(x + w, 170)]), far)
-				ci.draw_colored_polygon(PackedVector2Array([top, Vector2(x + w, 170), Vector2(x + w * 0.4, 170)]), far.darkened(0.15))
-				ci.draw_colored_polygon(PackedVector2Array([top + Vector2(-w * 0.22, pk["h"] * 0.22), top, top + Vector2(w * 0.25, pk["h"] * 0.25), top + Vector2(0, pk["h"] * 0.14)]), Color(0.95, 0.88, 0.95).lerp(Color(1.0, 0.85, 0.80), glow))
+				fan(ci, PackedVector2Array([Vector2(x - w, 170), top, Vector2(x + w, 170)]), far)
+				fan(ci, PackedVector2Array([top, Vector2(x + w, 170), Vector2(x + w * 0.4, 170)]), far.darkened(0.15))
+				fan(ci, PackedVector2Array([top + Vector2(-w * 0.22, pk["h"] * 0.22), top, top + Vector2(w * 0.25, pk["h"] * 0.25), top + Vector2(0, pk["h"] * 0.14)]), Color(0.95, 0.88, 0.95).lerp(Color(1.0, 0.85, 0.80), glow))
 			Paint.hills(ci, 0, W, par * 1.6 + 60.0, 150, 14, 0.012, 3.0, Color(0.26, 0.22, 0.30).lerp(Color(0.42, 0.36, 0.40), glow), H, rim)
 		"deschutes":
 			var c1 := Color(0.36, 0.22, 0.30).lerp(Color(0.60, 0.40, 0.42), glow)
@@ -1226,14 +1328,20 @@ func _draw_backdrop(ci: CanvasItem, glow: float) -> void:
 
 
 func _draw_water(ci: CanvasItem, glow: float) -> void:
-	# baked water colors drawn through the iso transform
-	var org := Vector2(OX + ((-Reach.PAD - cam) - WATER_TOP) * A, OY + ((-Reach.PAD - cam) + WATER_TOP) * A * 0.5).floor()
-	ci.draw_set_transform_matrix(Transform2D(Vector2(A, A * 0.5) * 2.0, Vector2(-A, A * 0.5) * 2.0, org))
-	ci.draw_texture(water_tex, Vector2.ZERO)
-	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-
+	# baked water colors, drawn as textured columns that follow the bends
 	var x0 := cam - 260.0
 	var x1 := cam + 760.0
+	var tw := float(water_tex.get_width())
+	var white4 := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+	var cx := floorf((cam - 300.0) / 8.0) * 8.0
+	while cx < cam + 800.0:
+		var cx2 := cx + 8.0
+		var quadp := PackedVector2Array([P(Vector2(cx, WATER_TOP)), P(Vector2(cx2, WATER_TOP)), P(Vector2(cx2, WATER_BOT)), P(Vector2(cx, WATER_BOT))])
+		var u0 := (cx + Reach.PAD) / 2.0 / tw
+		var u1 := (cx2 + Reach.PAD) / 2.0 / tw
+		ci.draw_primitive(quadp, white4, PackedVector2Array([Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, 1), Vector2(u0, 1)]), water_tex)
+		cx = cx2
+	_draw_logs(ci, glow)
 	# far-bank reflections (strongest on glassy water)
 	for t in far_props:
 		var tp: Vector2 = t["p"]
@@ -1261,13 +1369,13 @@ func _draw_water(ci: CanvasItem, glow: float) -> void:
 		var sp: Vector2 = sparkles[i]
 		if sp.x < x0 or sp.x > x1:
 			continue
-		var tw := Paint.h1(i * 1.7 + floorf(time * 6.0 + i * 0.37))
-		if tw > 0.55:
-			ci.draw_rect(Rect2(P(sp), Vector2(1 if tw < 0.85 else 2, 1)), Color(1, 0.96, 1, 0.25 + (tw - 0.55)))
+		var twk := Paint.h1(i * 1.7 + floorf(time * 6.0 + i * 0.37))
+		if twk > 0.55:
+			ci.draw_rect(Rect2(P(sp), Vector2(1 if twk < 0.85 else 2, 1)), Color(1, 0.96, 1, 0.25 + (twk - 0.55)))
 
 	for r in reach.rocks:
 		var rp: Vector2 = r["p"]
-		if rp.x < x0 or rp.x > x1:
+		if rp.x < x0 or rp.x > x1 or r["hidden"]:
 			continue
 		var rr: float = r["r"]
 		var fast := current_at(rp - Vector2(rr + 2, 0)).x > 25.0
@@ -1316,6 +1424,50 @@ func _draw_water(ci: CanvasItem, glow: float) -> void:
 		Paint.ellipse(ci, P(fly), 3, 2, Color(1, 1, 1, 0.7))
 
 
+func _draw_logs(ci: CanvasItem, glow: float) -> void:
+	for lg in reach.logs:
+		var p0: Vector2 = lg["p0"]
+		var p1: Vector2 = lg["p1"]
+		if maxf(p0.x, p1.x) < cam - 300.0 or minf(p0.x, p1.x) > cam + 800.0:
+			continue
+		var r: float = lg["r"]
+		var bark := Color(0.22, 0.15, 0.13).lerp(Color(0.36, 0.25, 0.20), glow)
+		# wake + foam on the downstream side
+		for k in 5:
+			var q := p0.lerp(p1, 0.2 + k * 0.18)
+			if q.y > WATER_TOP and q.y < WATER_BOT:
+				ci.draw_line(P(q + Vector2(r + 1, 0)), P(q + Vector2(r + 6 + k % 2 * 3, 0)), Color(0.95, 0.9, 1.0, 0.3))
+		var a := P(p0, 1.0)
+		var b := P(p1, 0.0)
+		ci.draw_line(a + Vector2(0, 2), b + Vector2(0, 2), Color(0.05, 0.04, 0.08, 0.5), r * 2.0)
+		ci.draw_line(a, b, bark, r * 2.0)
+		ci.draw_line(a - Vector2(0, r * 0.6), b - Vector2(0, r * 0.6), bark.lightened(0.25), 1.0)
+		ci.draw_line(a - Vector2(0, r * 0.9), b - Vector2(0, r * 0.9), Color(1.0, 0.7, 0.6, 0.25 + 0.3 * glow), 1.0)
+		# root ball on the bank end + a couple of broken branches
+		Paint.ellipse(ci, a, r * 2.4, r * 1.8, bark.darkened(0.25))
+		var rr := RandomNumberGenerator.new()
+		rr.seed = lg["seed"]
+		for k in 3:
+			var q := a.lerp(b, rr.randf_range(0.3, 0.9))
+			ci.draw_line(q, q + Vector2(rr.randf_range(-6, 6), -rr.randf_range(3, 7)), bark, 1.0)
+		for k in 4:
+			var q := a.lerp(b, rr.randf_range(0.2, 1.0))
+			ci.draw_rect(Rect2(q + Vector2(0, r * 0.5), Vector2(2, 1)), Color(1, 0.97, 1, 0.5))
+
+
+func _snag_check(p: Vector2, depth01: float, delta: float) -> bool:
+	if depth01 < 0.5 or reach.log_dist(p) > 4.0:
+		return false
+	if rng.randf() < delta * 1.1 * depth01:
+		_say("SNAGGED ON THE LOG. YOU BREAK OFF AND RETIE.", 2.8)
+		if synth():
+			synth().tick()
+		air_pts = _nymph_line3() if rig == Rivers.NYMPH else _drift_line3()
+		_settle_to_ready()
+		return true
+	return false
+
+
 func _draw_far_bank(ci: CanvasItem, glow: float) -> void:
 	var z := BANK_FAR_Z
 	var x0 := cam - 300.0
@@ -1325,14 +1477,14 @@ func _draw_far_bank(ci: CanvasItem, glow: float) -> void:
 		ground = Color(0.20, 0.18, 0.18).lerp(Color(0.38, 0.34, 0.30), glow)
 	elif env == "deschutes":
 		ground = Color(0.24, 0.17, 0.18).lerp(Color(0.44, 0.32, 0.28), glow)
-	quad(ci, P(Vector2(x0, -30), z), P(Vector2(x1, -30), z), P(Vector2(x1, WATER_TOP), z), P(Vector2(x0, WATER_TOP), z), ground)
-	quad(ci, P(Vector2(x0, WATER_TOP), z), P(Vector2(x1, WATER_TOP), z), P(Vector2(x1, WATER_TOP), 0), P(Vector2(x0, WATER_TOP), 0), Color(0.16, 0.12, 0.18))
-	ci.draw_line(P(Vector2(x0, WATER_TOP), z), P(Vector2(x1, WATER_TOP), z), Color(0.55, 0.42, 0.45, 0.6))
+	fill_band(ci, x0, x1, -30, z, WATER_TOP, z, ground)
+	fill_band(ci, x0, x1, WATER_TOP, z, WATER_TOP, 0.0, Color(0.16, 0.12, 0.18))
+	edge_line(ci, x0, x1, WATER_TOP, z, Color(0.55, 0.42, 0.45, 0.6))
 	if env == "deschutes":
 		# basalt rimrock wall
 		var cz := 70.0
 		var wall := Color(0.20, 0.13, 0.17).lerp(Color(0.36, 0.22, 0.24), glow)
-		quad(ci, P(Vector2(x0, -28), z), P(Vector2(x1, -28), z), P(Vector2(x1, -28), cz), P(Vector2(x0, -28), cz), wall)
+		fill_band(ci, x0, x1, -28, cz, -28, z, wall)
 		var cx := floorf(x0 / 7.0) * 7.0
 		while cx < x1:
 			var hh := cz - 6.0 + Paint.h1(cx) * 6.0
@@ -1340,7 +1492,7 @@ func _draw_far_bank(ci: CanvasItem, glow: float) -> void:
 			ci.draw_line(P(Vector2(cx, -28), hh), P(Vector2(cx + 7, -28), cz - 6.0 + Paint.h1(cx + 7) * 6.0), Color(1.0, 0.62, 0.55, 0.35 + 0.4 * glow))
 			cx += 7.0
 		# talus slope
-		quad(ci, P(Vector2(x0, -28), z), P(Vector2(x1, -28), z), P(Vector2(x1, -6), z), P(Vector2(x0, -6), z), wall.lightened(0.08))
+		fill_band(ci, x0, x1, -28, z, -6, z, wall.lightened(0.08))
 	var rim := Color(1.0, 0.62, 0.6, 0.18 + 0.2 * glow)
 	for t in far_props:
 		var tp: Vector2 = t["p"]
@@ -1410,9 +1562,9 @@ func _draw_near_bank(ci: CanvasItem, behind: bool) -> void:
 		var y := WATER_BOT
 		while y < 560.0:
 			var k := clampf((y - WATER_BOT) / 200.0, 0.0, 1.0)
-			quad(ci, P(Vector2(x0, y), z), P(Vector2(x1, y), z), P(Vector2(x1, y + 12), z), P(Vector2(x0, y + 12), z), top.lerp(bot, k))
-			y += 12.0
-		ci.draw_line(P(Vector2(x0, WATER_BOT), z), P(Vector2(x1, WATER_BOT), z), Color(0.34, 0.27, 0.28), 2.0)
+			fill_band(ci, x0, x1, y, z, y + 24.0, z, top.lerp(bot, k), 16.0)
+			y += 24.0
+		edge_line(ci, x0, x1, WATER_BOT, z, Color(0.34, 0.27, 0.28), 2.0)
 		# a little rock with the morning espresso, near where you started
 		var cup := P(Vector2(start_x + 20, 226), z)
 		Paint.ellipse(ci, cup + Vector2(0, 2), 8, 4, Color(0.38, 0.34, 0.40))
@@ -1584,6 +1736,8 @@ func _draw_hud(ci: CanvasItem) -> void:
 	PixelFont.draw(ci, Vector2(W - 44, 6), "%d:%02d AM" % [6 + mins / 60, mins % 60], cream)
 	PixelFont.draw(ci, Vector2(W - 44, 14), "TROUT %d" % catch_count, cream)
 	PixelFont.draw(ci, Vector2(8, 6), spot["name"], cream)
+	var cf := Bugs.fly(fly_id)
+	PixelFont.draw(ci, Vector2(8, 38), "ON: %s #%d" % [cf["name"], cf["hook"]], Color(0.9, 0.85, 0.8, 0.8))
 	# rig selector
 	for i in 3:
 		var on := i == rig
@@ -1633,7 +1787,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	if show_hints:
 		var h := ""
 		match state:
-			S.READY: h = "A/D WALK   MOUSE OR W S Q E AIM   HOLD SPACE CAST   1-3 RIG   ESC MAP"
+			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  HOLD SPACE CAST  R FLIP A ROCK  B WATCH BUGS  F FLY BOX  ESC MAP"
 			S.BACKCAST: h = "LET IT UNROLL BEHIND YOU... LET GO AS IT STRAIGHTENS"
 			S.DRIFT: h = "A/D MEND UP / DOWNSTREAM   SPACE PICK UP AND RECAST"
 			S.STRIP: h = "TAP SPACE TO STRIP, THEN PAUSE   A/D MEND   HOLD SPACE RECAST"
@@ -1709,3 +1863,359 @@ func _draw_trout(ci: CanvasItem, c: Vector2, L: int, sp: Dictionary, seed: int, 
 	for k in 4:
 		ci.draw_rect(Rect2(x0 + floorf((0.40 + k * 0.03) * L) * s, c.y - (Hh + 1 + k % 2) * s, s, s), (sp["back"] as Color).darkened(0.1))
 		ci.draw_rect(Rect2(x0 + floorf((0.50 + k * 0.03) * L) * s, c.y + (Hh + k % 2) * s, s, s), (sp["belly"] as Color).darkened(0.15))
+
+
+# ================================================================ hatches
+func _hatch() -> Dictionary:
+	for h in hatches:
+		var k := smoothstep(h["t0"], h["t0"] + 40.0, time) * (1.0 - smoothstep(h["t1"] - 40.0, h["t1"], time))
+		if k > 0.01:
+			return {"bug": h["bug"], "k": k}
+	return {"bug": "", "k": 0.0}
+
+
+## Nymphs get active and drift before (and during) their hatch.
+func _prehatch() -> Dictionary:
+	for h in hatches:
+		var k := smoothstep(h["t0"] - 70.0, h["t0"], time) * (1.0 - smoothstep(h["t1"] - 30.0, h["t1"], time))
+		if k > 0.01:
+			return {"bug": h["bug"], "k": k}
+	return {"bug": "", "k": 0.0}
+
+
+func _food_at(x: float) -> Dictionary:
+	var wt := reach.type_at(x)
+	var out := {}
+	for b in food_base:
+		out[b] = float(food_base[b]) * float(Bugs.HABITAT[Bugs.BUGS[b]["order"]][wt])
+	var ph := _prehatch()
+	if ph["k"] > 0.0:
+		out[ph["bug"]] = float(out.get(ph["bug"], 0.5)) * (1.0 + 4.0 * ph["k"]) + 2.0 * ph["k"]
+	return out
+
+
+func _fly_mult(at: Vector2) -> float:
+	var f := Bugs.fly(fly_id)
+	if f["method"] == Rivers.DRY:
+		var h := _hatch()
+		var base := 0.75 if f.get("attractor", false) and reach.type_at(at.x) in ["riffle", "pocket", "run"] else 0.5
+		if h["k"] < 0.05:
+			return base
+		return lerpf(base, Bugs.score(f, h["bug"]), h["k"])
+	return Bugs.score_food(f, _food_at(at.x))
+
+
+# ======================================================== bugs in the air
+func _update_air(delta: float) -> void:
+	var h := _hatch()
+	var want := 4 + int(34.0 * h["k"])
+	while air_bugs.size() < want:
+		var id: String = h["bug"] if h["k"] > 0.05 and rng.randf() < 0.85 else "midge"
+		var p := Vector2(cam + rng.randf_range(-100, 650), rng.randf_range(WATER_TOP + 4, WATER_BOT - 4))
+		air_bugs.append({"p": p, "z": rng.randf_range(0.0, 6.0), "id": id, "ph": rng.randf() * TAU, "life": rng.randf_range(4.0, 10.0)})
+	for b in air_bugs:
+		var order: String = Bugs.BUGS[b["id"]]["order"]
+		var p: Vector2 = b["p"]
+		b["life"] -= delta
+		match order:
+			"mayfly":
+				p += current_at(p) * delta * 0.4
+				b["z"] += delta * 3.0
+				p.y += sin(time * 2.0 + b["ph"]) * delta * 4.0
+			"caddis":
+				p += Vector2(sin(time * 9.0 + b["ph"]), cos(time * 7.0 + b["ph"] * 2.0)) * delta * 40.0
+				b["z"] = 3.0 + absf(sin(time * 5.0 + b["ph"])) * 10.0
+			"stone":
+				p += Vector2(cos(b["ph"]), sin(b["ph"])) * delta * 12.0
+				b["z"] = 8.0 + sin(time * 1.5 + b["ph"]) * 4.0
+			_:
+				p += Vector2(sin(time * 13.0 + b["ph"]), cos(time * 11.0 + b["ph"])) * delta * 10.0
+				b["z"] = 4.0 + sin(time * 3.0 + b["ph"]) * 2.0
+		b["p"] = p
+	air_bugs = air_bugs.filter(func(b): return b["life"] > 0.0 and b["z"] < 40.0)
+
+
+func _draw_air(ci: CanvasItem) -> void:
+	for b in air_bugs:
+		var sp := P(b["p"], b["z"])
+		if not on_screen(sp, 4.0):
+			continue
+		var bug: Dictionary = Bugs.BUGS[b["id"]]
+		var flap := int(time * 14.0 + b["ph"] * 3.0) % 2
+		match bug["order"]:
+			"mayfly":
+				ci.draw_rect(Rect2(sp, Vector2(1, 2 + flap)), (bug["wing"] as Color).lightened(0.35))
+				ci.draw_rect(Rect2(sp + Vector2(-1, 2), Vector2(3, 1)), (bug["body"] as Color).lightened(0.1))
+			"caddis":
+				ci.draw_rect(Rect2(sp, Vector2(2, 1)), (bug["wing"] as Color).lightened(0.1 * flap))
+			"stone":
+				ci.draw_rect(Rect2(sp, Vector2(3, 1)), bug["body"])
+				ci.draw_rect(Rect2(sp + Vector2(0, -1 - flap), Vector2(3, 1)), bug["wing"])
+			_:
+				ci.draw_rect(Rect2(sp, Vector2.ONE), Color(0.15, 0.12, 0.15, 0.8))
+	# swallows work the hatch
+	var hk: float = _hatch()["k"]
+	if hk > 0.3:
+		for i in 3:
+			var x := W * 0.55 + cos(time * 0.6 + i * 2.1) * 170.0
+			var y := 125.0 + sin(time * 1.1 + i * 1.3) * 45.0 + absf(sin(time * 0.9 + i)) * 20.0
+			var fl := 1.0 if int(time * 8.0 + i) % 2 == 0 else -1.0
+			var c := Color(0.08, 0.06, 0.12, clampf((hk - 0.3) * 3.0, 0.0, 0.9))
+			ci.draw_line(Vector2(x - 4, y - 2 * fl), Vector2(x, y), c)
+			ci.draw_line(Vector2(x, y), Vector2(x + 4, y - 2 * fl), c)
+
+
+# ============================================= rock flip / bug study / fly box
+func _box_list(side: int) -> Array:
+	var out: Array = []
+	for f in Bugs.FLIES:
+		if (side == 0 and f["method"] == Rivers.DRY) or (side == 1 and f["method"] != Rivers.DRY):
+			out.append(f)
+	return out
+
+
+func _open_overlay(st: int) -> void:
+	ov_t = 0.0
+	box_side = 0 if rig == Rivers.DRY else 1
+	if st == S.ROCK:
+		box_side = 1
+		rock_water = reach.type_at(angler.x)
+		rock_food = _food_at(angler.x)
+		rock_bugs.clear()
+		var keys: Array = rock_food.keys()
+		var tot := 0.0
+		for k in keys:
+			tot += float(rock_food[k])
+		var n := rng.randi_range(6, 9)
+		var cells: Array = []
+		for cy in 3:
+			for cx in 3:
+				cells.append(Vector2(-52 + cx * 52, -30 + cy * 30))
+		cells.shuffle()
+		for i in n:
+			var r := rng.randf() * tot
+			var pick: String = keys[0]
+			for k in keys:
+				r -= float(rock_food[k])
+				if r <= 0.0:
+					pick = k
+					break
+			rock_bugs.append({"id": pick, "p": (cells[i] as Vector2) + Vector2(rng.randf_range(-8, 8), rng.randf_range(-5, 5)),
+				"d": 1.0 if rng.randf() < 0.5 else -1.0, "v": rng.randf_range(2.0, 6.0), "ph": rng.randf() * TAU})
+		drips.clear()
+		if synth():
+			synth().splash(0.2)
+	elif st == S.STUDY:
+		box_side = 0
+		var h := _hatch()
+		air_close.clear()
+		var n := 1 + int(round(h["k"] * 9.0))
+		for i in n:
+			var id: String = h["bug"] if h["k"] > 0.05 and i > 0 else "midge"
+			air_close.append({"id": id, "p": Vector2(rng.randf_range(-70, 70), rng.randf_range(-60, 60)), "ph": rng.randf() * TAU,
+				"v": Vector2(rng.randf_range(-12, 12), rng.randf_range(-14, -4))})
+	var lst := _box_list(box_side)
+	box_cur = 0
+	for i in lst.size():
+		if lst[i]["id"] == fly_id:
+			box_cur = i
+	_set_state(st)
+
+
+func _slot_rect(i: int) -> Rect2:
+	var col := i % 4
+	var row := i / 4
+	return Rect2(272 + col * 48, 72 + row * 42, 44, 39)
+
+
+func _st_overlay(delta: float) -> void:
+	ov_t += delta
+	var lst := _box_list(box_side)
+	if Input.is_action_just_pressed("rig_next") or Input.is_action_just_pressed("aim_up_stream") or Input.is_action_just_pressed("aim_down_stream"):
+		box_side = 1 - box_side
+		box_cur = 0
+		lst = _box_list(box_side)
+	if Input.is_action_just_pressed("left"):
+		box_cur = maxi(0, box_cur - 1)
+	elif Input.is_action_just_pressed("right"):
+		box_cur = mini(lst.size() - 1, box_cur + 1)
+	elif Input.is_action_just_pressed("up"):
+		box_cur = maxi(0, box_cur - 4) if box_cur >= 4 else box_cur
+	elif Input.is_action_just_pressed("down"):
+		box_cur = mini(lst.size() - 1, box_cur + 4) if box_cur + 4 < lst.size() else box_cur
+	var mp := get_global_mouse_position()
+	var hovered := -1
+	for i in lst.size():
+		if _slot_rect(i).has_point(mp):
+			hovered = i
+	if hovered >= 0 and mouse_aim:
+		box_cur = hovered
+	for t in 2:
+		if Rect2(266 + t * 98, 52, 96, 14).has_point(mp) and Input.is_action_just_pressed("act"):
+			box_side = t
+			box_cur = 0
+			return
+	# rock critters crawl, water drips off the rock
+	for b in rock_bugs:
+		var bp: Vector2 = b["p"]
+		bp.x += b["d"] * b["v"] * 0.4 * delta * (0.5 + 0.5 * sin(time * 2.0 + b["ph"]))
+		bp.y += sin(time * 1.3 + b["ph"]) * delta * 1.5
+		if absf(bp.x) > 66.0:
+			b["d"] = -b["d"]
+		b["p"] = bp
+	for b in air_close:
+		var ap: Vector2 = b["p"]
+		ap += (b["v"] as Vector2) * delta + Vector2(sin(time * 3.0 + b["ph"]), cos(time * 2.0 + b["ph"])) * delta * 8.0
+		if ap.length() > 82.0:
+			ap = Vector2(randf_range(-60, 60), 70)
+		b["p"] = ap
+	if state == S.ROCK and rng.randf() < delta * 4.0:
+		drips.append({"x": rng.randf_range(-70, 70), "t": 0.0})
+	for d in drips:
+		d["t"] += delta
+	drips = drips.filter(func(d): return d["t"] < 0.8)
+
+	if Input.is_action_just_pressed("act") and ov_t > 0.25 and box_cur < lst.size():
+		if hovered >= 0 or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_tie_on(lst[box_cur])
+			return
+	if (Input.is_action_just_pressed("back") or Input.is_action_just_pressed("flip") or Input.is_action_just_pressed("study")
+			or Input.is_action_just_pressed("flybox")) and ov_t > 0.15:
+		_set_state(S.READY)
+
+
+func _tie_on(f: Dictionary) -> void:
+	var prev_state := state
+	fly_id = f["id"]
+	rig = int(f["method"])
+	last_fly[rig] = fly_id
+	var line := "TIED ON A %s #%d." % [f["name"], f["hook"]]
+	if prev_state == S.ROCK and f["method"] != Rivers.DRY:
+		line += "  " + Bugs.verdict(Bugs.score_food(f, _rock_counts()))
+	elif prev_state == S.STUDY and f["method"] == Rivers.DRY:
+		var h := _hatch()
+		if h["k"] > 0.15:
+			line += "  " + Bugs.verdict(Bugs.score(f, h["bug"]))
+		else:
+			line += "  NOT MUCH IN THE AIR YET."
+	_say(line, 3.4)
+	if synth():
+		synth().tick()
+	_set_state(S.READY)
+
+
+func _rock_counts() -> Dictionary:
+	var out := {}
+	for b in rock_bugs:
+		out[b["id"]] = int(out.get(b["id"], 0)) + 1
+	return out
+
+
+func _draw_overlay(ci: CanvasItem) -> void:
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.78))
+	var k := Paint.ease_out(ov_t / 0.45)
+	if state == S.ROCK:
+		_draw_rock(ci, k)
+	elif state == S.STUDY:
+		_draw_air_close(ci, k)
+	_draw_flybox(ci, k)
+	PixelFont.draw_centered(ci, W / 2.0, H - 10, "ARROWS / MOUSE PICK   SPACE TIE ON   TAB OTHER SIDE   ESC PUT IT AWAY", Color(1, 1, 1, 0.5))
+
+
+func _draw_rock(ci: CanvasItem, k: float) -> void:
+	var c := Vector2(128, 132)
+	var skin := Color(0.86, 0.64, 0.50)
+	var sleeve := Color(0.34, 0.36, 0.22)
+	PixelFont.draw_centered(ci, c.x, 18, "UNDER A ROCK FROM THE " + Rivers.WATER[rock_water]["name"], Color(1, 0.92, 0.82))
+	# arm + palm under the rock
+	fan(ci, PackedVector2Array([Vector2(0, 270), Vector2(0, 206), Vector2(70, 200), Vector2(110, 230), Vector2(60, 270)]), sleeve)
+	Paint.ellipse(ci, c + Vector2(-20, 78 * k), 46, 20, skin.darkened(0.1))
+	# the rock, flipping over (vertical squash)
+	var ry := 72.0 * maxf(0.08, k)
+	Paint.ellipse(ci, c + Vector2(3, 5), 98, ry, Color(0.06, 0.05, 0.08, 0.6))
+	Paint.ellipse(ci, c, 98, ry, Color(0.36, 0.32, 0.34))
+	Paint.ellipse(ci, c + Vector2(-6, -ry * 0.1), 90, ry * 0.88, Color(0.42, 0.37, 0.38))
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 7
+	for i in 60:
+		var p := Vector2(rr.randf_range(-85, 85), rr.randf_range(-62, 62) * maxf(0.08, k))
+		if (p.x / 90.0) * (p.x / 90.0) + (p.y / maxf(ry, 1.0)) * (p.y / maxf(ry, 1.0)) > 0.85:
+			continue
+		var tone := rr.randf()
+		var col := Color(0.30, 0.27, 0.29) if tone < 0.5 else Color(0.50, 0.46, 0.44)
+		if tone > 0.85:
+			col = Color(0.36, 0.40, 0.22)   # algae
+		Paint.ellipse(ci, c + p, rr.randf_range(2, 6), rr.randf_range(1, 3), col)
+	# wet sheen
+	ci.draw_line(c + Vector2(-60, -ry * 0.6), c + Vector2(-20, -ry * 0.75), Color(1, 0.95, 1, 0.35), 1.0)
+	# fingers curling over the near edge, thumb on the side
+	for i in 4:
+		Paint.ellipse(ci, c + Vector2(-46 + i * 15, ry - 4), 6, 9, skin)
+		ci.draw_rect(Rect2(c + Vector2(-48 + i * 15, ry - 12), Vector2(4, 2)), skin.lightened(0.15))
+	Paint.ellipse(ci, c + Vector2(-94, 10), 8, 14, skin)
+	if k > 0.9:
+		for b in rock_bugs:
+			Bugs.draw_nymph(ci, b["id"], c + (b["p"] as Vector2), 2, time + b["ph"], b["d"])
+	for d in drips:
+		var y: float = c.y + ry + d["t"] * 120.0
+		ci.draw_rect(Rect2(c.x + d["x"] * 0.6, y, 1, 2), Color(0.7, 0.75, 0.95, 0.7 * (1.0 - d["t"] / 0.8)))
+
+
+func _draw_air_close(ci: CanvasItem, k: float) -> void:
+	var c := Vector2(128, 128)
+	var r := 92.0 * k
+	PixelFont.draw_centered(ci, c.x, 18, "WATCHING THE AIR OVER THE WATER", Color(1, 0.92, 0.82))
+	ci.draw_circle(c, r + 3, Color(0.10, 0.08, 0.12))
+	for i in 12:
+		var t := float(i) / 12.0
+		ci.draw_circle(c, r * (1.0 - t), Color(0.42, 0.30, 0.55).lerp(Color(0.98, 0.70, 0.62), t))
+	# water at the bottom of the view
+	for y in range(int(c.y + r * 0.45), int(c.y + r)):
+		var hw := sqrt(maxf(0.0, r * r - (y - c.y) * (y - c.y)))
+		ci.draw_rect(Rect2(c.x - hw, y, hw * 2.0, 1), Color(0.24, 0.22, 0.40))
+	if k > 0.9:
+		for b in air_close:
+			var bp: Vector2 = b["p"]
+			if bp.length() < r - 8.0:
+				Bugs.draw_adult(ci, b["id"], c + bp, 3, int(time * 10.0 + b["ph"] * 4.0) % 2)
+	Paint.ring(ci, c, r + 2, Color(0.9, 0.85, 0.8, 0.6), 1.0)
+	# fish rising in the view during a hatch
+	var hk: float = _hatch()["k"]
+	if hk > 0.2 and fmod(time + 0.3, 2.5 / (0.5 + hk)) < 0.6:
+		Paint.ring(ci, c + Vector2(20, r * 0.7), 8.0 + fmod(time, 0.6) * 20.0, Color(1, 1, 1, 0.5), 0.35)
+
+
+func _draw_flybox(ci: CanvasItem, k: float) -> void:
+	var slide := (1.0 - k) * 220.0
+	var bx := Rect2(262 + slide, 46, 206, 182)
+	var skin := Color(0.86, 0.64, 0.50)
+	# hand holding the box from the bottom right
+	fan(ci, PackedVector2Array([Vector2(480, 270), Vector2(480, 214), Vector2(420 + slide, 222), Vector2(392 + slide, 270)]), Color(0.34, 0.36, 0.22))
+	Paint.ellipse(ci, Vector2(430 + slide, bx.end.y + 4), 34, 12, skin)
+	ci.draw_rect(Rect2(bx.position - Vector2(0, 26), Vector2(bx.size.x, 26)), Color(0.20, 0.22, 0.26))   # open lid
+	ci.draw_rect(Rect2(bx.position + Vector2(4, -22), Vector2(bx.size.x - 8, 18)), Color(0.28, 0.30, 0.34))
+	ci.draw_rect(bx, Color(0.24, 0.26, 0.30))
+	ci.draw_rect(Rect2(bx.position + Vector2(4, 4), bx.size - Vector2(8, 8)), Color(0.80, 0.78, 0.72))   # foam
+	for t in 2:
+		var tr := Rect2(266 + t * 98 + slide, 52, 96, 14)
+		var on := t == box_side
+		ci.draw_rect(tr, Color(0.30, 0.24, 0.34) if on else Color(0.55, 0.52, 0.50))
+		PixelFont.draw_centered(ci, tr.get_center().x, tr.position.y + 5, ["DRIES", "NYMPHS + STREAMERS"][t], Color(1, 0.95, 0.85) if on else Color(0.25, 0.22, 0.26), 1, false)
+	var lst := _box_list(box_side)
+	for i in 12:
+		var sr := _slot_rect(i)
+		sr.position.x += slide
+		ci.draw_rect(sr, Color(0.72, 0.70, 0.64))
+		ci.draw_rect(sr, Color(0.55, 0.53, 0.50), false, 1.0)
+		if i < lst.size():
+			var f: Dictionary = lst[i]
+			Bugs.draw_fly(ci, f, sr.get_center() + Vector2(0, -3), 2)
+			if f["id"] == fly_id:
+				ci.draw_rect(Rect2(sr.position + Vector2(2, 2), Vector2(3, 3)), Color(0.3, 0.7, 0.4))
+			if i == box_cur:
+				ci.draw_rect(Rect2(sr.position - Vector2(1, 1), sr.size + Vector2(2, 2)), Color(1, 0.85, 0.35), false, 2.0)
+	if box_cur < lst.size():
+		var f: Dictionary = lst[box_cur]
+		var nm := "%s  #%d" % [f["name"], f["hook"]]
+		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 23, nm, Color(0.15, 0.12, 0.16), 1, false)
+		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 14, Rivers.METHOD_NAMES[f["method"]], RIG_COL[f["method"]].darkened(0.45), 1, false)
