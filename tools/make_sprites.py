@@ -1023,9 +1023,6 @@ def main():
             if fr == 0:
                 sheet.append(arr)
     save(rock_under(), "rock_under")
-    save(rock_hand_back(), "rock_hand_back")
-    save(rock_hand_front(), "rock_hand_front")
-    save(box_hand(), "box_hand")
     if "--sheet" in sys.argv:
         cell, cols = 56, 8
         rows = (len(sheet) + cols - 1) // cols

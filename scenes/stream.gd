@@ -2119,7 +2119,6 @@ func _draw_overlay(ci: CanvasItem) -> void:
 func _draw_rock(ci: CanvasItem, k: float) -> void:
 	var c := Vector2(128, 132)
 	PixelFont.draw_centered(ci, c.x, 18, "UNDER A ROCK FROM THE " + Rivers.WATER[rock_water]["name"], Color(1, 0.92, 0.82))
-	ci.draw_texture(Bugs.tex("rock_hand_back"), Vector2.ZERO)
 	# the rock, flipping over (vertical squash)
 	var rt := Bugs.tex("rock_under")
 	ci.draw_set_transform(c, 0.0, Vector2(1, maxf(0.08, k)))
@@ -2128,7 +2127,6 @@ func _draw_rock(ci: CanvasItem, k: float) -> void:
 	if k > 0.9:
 		for b in rock_bugs:
 			Bugs.draw_nymph(ci, b["id"], c + (b["p"] as Vector2), 1, time * (0.5 + b["v"] * 0.15) + b["ph"], b["d"], b["cased"])
-	ci.draw_texture(Bugs.tex("rock_hand_front"), Vector2.ZERO)
 	for d in drips:
 		var y: float = c.y + 70.0 * k + d["t"] * 120.0
 		ci.draw_rect(Rect2(c.x + d["x"] * 0.6, y, 1, 2), Color(0.7, 0.75, 0.95, 0.7 * (1.0 - d["t"] / 0.8)))
@@ -2184,7 +2182,6 @@ func _draw_flybox(ci: CanvasItem, k: float) -> void:
 				ci.draw_rect(Rect2(sr.position + Vector2(2, 2), Vector2(3, 3)), Color(0.3, 0.7, 0.4))
 			if i == box_cur:
 				ci.draw_rect(Rect2(sr.position - Vector2(1, 1), sr.size + Vector2(2, 2)), Color(1, 0.85, 0.35), false, 2.0)
-	ci.draw_texture(Bugs.tex("box_hand"), Vector2(256 + slide, 0))
 	if box_cur < lst.size():
 		var f: Dictionary = lst[box_cur]
 		var nm := "%s  #%d" % [f["name"], f["hook"]]
