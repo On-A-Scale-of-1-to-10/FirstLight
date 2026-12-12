@@ -43,6 +43,7 @@ var machine := 0.0
 var grinder := 0.0
 var reel_rate := 0.0
 var master := 0.8
+var calm_birds := false   # sitting by the river: more birdsong
 
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
@@ -118,6 +119,7 @@ func set_mode(m: int) -> void:
 	machine = 0.0
 	grinder = 0.0
 	reel_rate = 0.0
+	calm_birds = false
 
 
 func next_station() -> void:
@@ -267,6 +269,8 @@ func _creek(inv: float) -> float:
 	_n2 += 0.05 * (_n1 - _n2)
 	var band := _n1 - _n2
 	var m := 0.55 + 0.25 * sin(_t * 0.7) + 0.2 * sin(_t * 1.9 + 1.0) + 0.15 * sin(_t * 5.3)
+	if calm_birds:
+		return _brown * 0.26 + band * 0.5 * m + _birds(inv, 1.2, 4.5) * 1.3
 	return _brown * 0.22 + band * 0.45 * m + _birds(inv, 3.0, 9.0)
 
 

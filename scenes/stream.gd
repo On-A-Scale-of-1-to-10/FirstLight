@@ -14,7 +14,7 @@ extends GameScene
 ##              too far ahead drags them off the bottom, behind leaves slack
 ##              and you can't see the sighter twitch. Set on the twitch.
 
-enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX }
+enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX, SIT }
 
 const A := 0.85
 const OX := 182.9
@@ -143,6 +143,22 @@ var rock_food: Dictionary = {}
 var rock_water := "riffle"
 var air_close: Array = []
 var drips: Array = []
+
+# sitting by the river
+var sit_phase := 0          # 0 settling in (fade out), 1 sitting, 2 getting up
+var sit_t := 0.0
+var sit_p := 0.42
+var sit_line := 0
+var sit_line_t := 12.0
+var sit_text := ""
+var sit_text_t := -1.0
+var sit_streaks: Array = []
+var sit_rings: Array = []
+var sit_birds: Array = []
+var sit_bird_t := 8.0
+var sit_mists: Array = []
+var sit_blades: Array = []
+var unfade := 0.0
 
 
 func _ready() -> void:
@@ -429,7 +445,11 @@ func _process(delta: float) -> void:
 	flash_t = maxf(0.0, flash_t - delta)
 	twitch_t = maxf(0.0, twitch_t - delta)
 	sky_p = minf(1.45, sky_p + delta * 0.0015)
-	set_sky(sky, sky_p)
+	if state == S.SIT and sit_phase >= 1 and not (sit_phase == 2 and sit_t > 1.2):
+		set_sky(sky, sit_p)
+	else:
+		set_sky(sky, sky_p)
+	unfade = maxf(0.0, unfade - delta)
 	if Input.is_action_just_pressed("hints"):
 		show_hints = not show_hints
 	if Input.is_action_just_pressed("back") and state in [S.READY, S.PICKUP]:
@@ -461,6 +481,7 @@ func _process(delta: float) -> void:
 		S.RELEASE: _st_release(delta)
 		S.PICKUP: _st_pickup(delta)
 		S.ROCK, S.STUDY, S.BOX: _st_overlay(delta)
+		S.SIT: _st_sit(delta)
 	cam = lerpf(cam, angler.x - 250.0, minf(1.0, delta * 3.0))
 	cam_y = lerpf(cam_y, reach.warp_y(angler.x, angler.y) - angler.y, minf(1.0, delta * 3.0))
 	fg.queue_redraw()
@@ -589,6 +610,9 @@ func _st_ready(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("flybox"):
 		_open_overlay(S.BOX)
+		return
+	if Input.is_action_just_pressed("sit"):
+		_begin_sit()
 		return
 	if Input.is_action_just_pressed("act"):
 		_begin_backcast(air_pts)
@@ -1272,6 +1296,10 @@ func _st_release(delta: float) -> void:
 # =================================================================== drawing
 func _draw_fg() -> void:
 	var ci := fg
+	if state == S.SIT and sit_phase >= 1 and not (sit_phase == 2 and sit_t > 1.2):
+		_draw_sit(ci)
+		_draw_sit_fade(ci)
+		return
 	var glow := clampf(sky_p - 0.6, 0.0, 1.0)
 	_draw_backdrop(ci, glow)
 	_draw_water(ci, glow)
@@ -1294,6 +1322,10 @@ func _draw_fg() -> void:
 		_draw_card(ci)
 	if state in [S.ROCK, S.STUDY, S.BOX]:
 		_draw_overlay(ci)
+	if state == S.SIT:
+		_draw_sit_fade(ci)
+	if unfade > 0.0:
+		ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.01, 0.04, unfade))
 
 
 func _draw_backdrop(ci: CanvasItem, glow: float) -> void:
@@ -1787,7 +1819,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	if show_hints:
 		var h := ""
 		match state:
-			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  HOLD SPACE CAST  R FLIP A ROCK  B WATCH BUGS  F FLY BOX  ESC MAP"
+			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  HOLD SPACE CAST  R ROCK  B BUGS  F FLY BOX  T SIT A WHILE  ESC MAP"
 			S.BACKCAST: h = "LET IT UNROLL BEHIND YOU... LET GO AS IT STRAIGHTENS"
 			S.DRIFT: h = "A/D MEND UP / DOWNSTREAM   SPACE PICK UP AND RECAST"
 			S.STRIP: h = "TAP SPACE TO STRIP, THEN PAUSE   A/D MEND   HOLD SPACE RECAST"
@@ -2187,3 +2219,288 @@ func _draw_flybox(ci: CanvasItem, k: float) -> void:
 		var nm := "%s  #%d" % [f["name"], f["hook"]]
 		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 23, nm, Color(0.15, 0.12, 0.16), 1, false)
 		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 14, Rivers.METHOD_NAMES[f["method"]], RIG_COL[f["method"]].darkened(0.45), 1, false)
+
+
+
+# ======================================================== sit and think
+func _begin_sit() -> void:
+	sit_phase = 0
+	sit_t = 0.0
+	sit_p = 0.42
+	sit_text_t = -1.0
+	sit_line_t = 14.0
+	sit_rings.clear()
+	sit_birds.clear()
+	sit_streaks.clear()
+	sit_mists.clear()
+	sit_blades.clear()
+	for i in 70:
+		sit_streaks.append(Vector2(rng.randf_range(0, W), rng.randf()))
+	for i in 6:
+		sit_mists.append(Vector3(rng.randf_range(-100, W), rng.randf_range(0.0, 0.35), rng.randf_range(60, 140)))
+	for i in 90:
+		var x := rng.randf_range(-6, 150) if i % 2 == 0 else rng.randf_range(330, W + 6)
+		sit_blades.append(Vector4(x, rng.randf_range(18, 58), rng.randf() * TAU, rng.randf_range(0.6, 1.4)))
+	_set_state(S.SIT)
+
+
+func _sit_horizon() -> float:
+	return 151.0
+
+
+func _st_sit(delta: float) -> void:
+	sit_t += delta
+	match sit_phase:
+		0:
+			if sit_t > 1.2:
+				sit_phase = 1
+				sit_t = 0.0
+				var m := sky.material as ShaderMaterial
+				m.set_shader_parameter("horizon", 0.56)
+				m.set_shader_parameter("sun_x", 0.62)
+				if synth():
+					synth().calm_birds = true
+		1:
+			sit_p = minf(1.32, sit_p + delta * 0.0036)   # about four minutes from dawn to morning
+			if sit_t > 2.5 and (Input.is_action_just_pressed("act") or Input.is_action_just_pressed("back") or Input.is_action_just_pressed("sit")):
+				sit_phase = 2
+				sit_t = 0.0
+		2:
+			if sit_t > 1.2 and sit_t - delta <= 1.2:
+				var m := sky.material as ShaderMaterial
+				m.set_shader_parameter("horizon", 0.55)
+				m.set_shader_parameter("sun_x", 0.84)
+				if synth():
+					synth().calm_birds = false
+			if sit_t > 1.2:
+				unfade = 1.0
+				_set_state(S.READY)
+				return
+	if sit_phase == 0:
+		return
+	# thoughts drift by, with long pauses between them
+	sit_line_t -= delta
+	if sit_line_t <= 0.0 and sit_text_t < 0.0:
+		sit_text = Thoughts.LINES[sit_line % Thoughts.LINES.size()]
+		sit_line += 1
+		sit_text_t = 0.0
+	if sit_text_t >= 0.0:
+		sit_text_t += delta
+		if sit_text_t > 16.0:
+			sit_text_t = -1.0
+			sit_line_t = rng.randf_range(28.0, 45.0)
+	# the river: current lines drift across, faster up close
+	for i in sit_streaks.size():
+		var s: Vector2 = sit_streaks[i]
+		s.x += delta * (4.0 + 40.0 * s.y * s.y)
+		if s.x > W + 12:
+			s = Vector2(-12, rng.randf())
+		sit_streaks[i] = s
+	for i in sit_mists.size():
+		var m: Vector3 = sit_mists[i]
+		m.x += delta * 2.5
+		if m.x > W + 150:
+			m.x = -150
+		sit_mists[i] = m
+	if rng.randf() < delta * (0.12 + 0.5 * _hatch()["k"]):
+		sit_rings.append({"x": rng.randf_range(30, W - 30), "d": rng.randf_range(0.15, 0.9), "t": 0.0})
+		if synth():
+			synth().plip(0.25)
+	for r in sit_rings:
+		r["t"] += delta
+	sit_rings = sit_rings.filter(func(r): return r["t"] < 3.5)
+	sit_bird_t -= delta
+	if sit_bird_t <= 0.0:
+		sit_bird_t = rng.randf_range(20.0, 45.0)
+		var n := rng.randi_range(1, 5)
+		var y0 := rng.randf_range(30, 95)
+		var dir := 1.0 if rng.randf() < 0.6 else -1.0
+		for k in n:
+			sit_birds.append({"x": (-20.0 - k * 9.0) if dir > 0 else (W + 20.0 + k * 9.0), "y": y0 + absf(k - n / 2.0) * 5.0,
+				"v": dir * rng.randf_range(22, 30), "ph": rng.randf() * TAU})
+	for b in sit_birds:
+		b["x"] += b["v"] * delta
+		b["y"] += sin(time * 0.8 + b["ph"]) * delta * 2.0
+	sit_birds = sit_birds.filter(func(b): return b["x"] > -60 and b["x"] < W + 60)
+
+
+func _sky_cols(p: float) -> Array:
+	var a := smoothstep(0.0, 0.6, p)
+	var b := smoothstep(0.45, 1.1, p)
+	var c := smoothstep(1.05, 1.5, p)
+	var mid := Color(0.09, 0.06, 0.22).lerp(Color(0.42, 0.20, 0.52), a).lerp(Color(0.74, 0.42, 0.64), b).lerp(Color(0.86, 0.62, 0.70), c)
+	var hor := Color(0.20, 0.11, 0.32).lerp(Color(0.93, 0.47, 0.52), a).lerp(Color(1.0, 0.76, 0.56), b).lerp(Color(1.0, 0.86, 0.66), c)
+	return [mid, hor]
+
+
+func _draw_sit(ci: CanvasItem) -> void:
+	var p := sit_p
+	var glow := clampf((p - 0.35) / 0.9, 0.0, 1.0)
+	var hz := _sit_horizon()
+	var cols := _sky_cols(p)
+	var mid: Color = cols[0]
+	var hor: Color = cols[1]
+	var sunx := W * 0.62
+	var suny := (0.56 + 0.10 - p * 0.32) * H
+	var sun_up := clampf((hz - 6.0 - suny) / 30.0, 0.0, 1.0)
+	var rim := Color(1.0, 0.66, 0.58, 0.25 + 0.6 * glow)
+
+	# --- far country, different on each river
+	match env:
+		"catskill":
+			Paint.hills(ci, 0, W, 30.0, hz - 6, 40, 0.010, 1.3, Color(0.26, 0.20, 0.36).lerp(Color(0.46, 0.36, 0.52), glow), hz + 4, rim)
+			Paint.hills(ci, 0, W, 210.0, hz + 2, 22, 0.017, 4.2, Color(0.17, 0.13, 0.24).lerp(Color(0.30, 0.24, 0.36), glow), hz + 8, rim)
+		"madison":
+			var far := Color(0.34, 0.27, 0.46).lerp(Color(0.56, 0.44, 0.62), glow)
+			for i in 9:
+				var x := -20.0 + i * 64.0 + Paint.h1(i) * 20.0
+				var h := 40.0 + Paint.h1(i + 9) * 55.0
+				var w := 40.0 + Paint.h1(i + 3) * 30.0
+				var top := Vector2(x, hz - h)
+				fan(ci, PackedVector2Array([Vector2(x - w, hz + 4), top, Vector2(x + w, hz + 4)]), far)
+				fan(ci, PackedVector2Array([top, Vector2(x + w, hz + 4), Vector2(x + w * 0.35, hz + 4)]), far.darkened(0.12))
+				fan(ci, PackedVector2Array([top + Vector2(-w * 0.22, h * 0.24), top, top + Vector2(w * 0.25, h * 0.26)]),
+					Color(0.92, 0.88, 0.95).lerp(Color(1.0, 0.82, 0.78), glow))
+			Paint.hills(ci, 0, W, 90.0, hz + 2, 14, 0.015, 2.0, Color(0.22, 0.20, 0.26).lerp(Color(0.40, 0.36, 0.38), glow), hz + 8, rim)
+		"deschutes":
+			var wall := Color(0.24, 0.14, 0.20).lerp(Color(0.48, 0.30, 0.30), glow)
+			var x := 0
+			while x < W:
+				var t := float(x) / W
+				var y := hz - 8.0 - 70.0 * pow(absf(t - 0.55) * 1.8, 1.6) - Paint.h1(floorf(x / 6.0)) * 4.0
+				y = minf(y, hz - 6.0)
+				ci.draw_rect(Rect2(x, y, 2, hz + 8 - y), wall)
+				ci.draw_rect(Rect2(x, y, 2, 1), rim)
+				if int(x / 6.0) % 2 == 0:
+					ci.draw_rect(Rect2(x, y + 6, 1, hz - y - 6), wall.darkened(0.18))
+				x += 2
+
+	# --- far-bank trees, sun peeking between them
+	var tree := Color(0.08, 0.06, 0.12).lerp(Color(0.16, 0.12, 0.20), glow)
+	var tx := -4.0
+	var i := 0
+	while tx < W + 8:
+		var h := 6.0 + Paint.h1(i * 3.1) * 14.0
+		match env:
+			"catskill":
+				if Paint.h1(i) < 0.4:
+					Paint.pine(ci, tx, hz + 6, h + 6, tree, Color(rim.r, rim.g, rim.b, rim.a * 0.5))
+				else:
+					Paint.ellipse(ci, Vector2(tx, hz + 4 - h * 0.5), h * 0.5, h * 0.45, tree)
+			"madison":
+				Paint.ellipse(ci, Vector2(tx, hz + 4 - h * 0.25), h * 0.55, h * 0.3, tree)
+			"deschutes":
+				if Paint.h1(i) < 0.5:
+					Paint.ellipse(ci, Vector2(tx, hz + 4 - h * 0.45), h * 0.4, h * 0.42, tree)
+		tx += 5.0 + Paint.h1(i * 7.7) * 6.0
+		i += 1
+	ci.draw_rect(Rect2(0, hz + 4, W, 3), tree)
+
+	# --- the water: sky reflected, darker as it comes toward you
+	var deep := Color(0.10, 0.10, 0.22).lerp(Color(0.18, 0.18, 0.32), glow)
+	var wb := 232.0
+	for y in range(int(hz + 7), int(wb)):
+		var k := (y - hz - 7) / (wb - hz - 7)
+		var c := hor.lerp(mid, minf(1.0, k * 1.6)).lerp(deep, pow(k, 0.7) * 0.85)
+		ci.draw_rect(Rect2(0, y, W, 1), c)
+	# trees reflected, wavering
+	for y in range(int(hz + 7), int(hz + 20)):
+		var wob := sin(y * 1.7 + time * 1.6) * 1.5
+		ci.draw_rect(Rect2(wob, y, W, 1), Color(tree.r, tree.g, tree.b, 0.45 * (1.0 - (y - hz - 7) / 13.0)))
+	# sun glitter
+	if sun_up > 0.0:
+		for g in 110:
+			var gk := Paint.h1(g * 1.3)
+			var y := hz + 8 + gk * gk * (wb - hz - 24)
+			var spread := 5.0 + (y - hz) * 0.55
+			var x := sunx + (Paint.h1(g * 2.9) - 0.5) * 2.0 * spread
+			var tw := Paint.h1(g * 0.7 + floorf(time * 5.0 + g * 0.31))
+			if tw > 0.55:
+				var L := 1.0 + (y - hz) / 20.0
+				var fade := 1.0 - smoothstep(hz + 20.0, wb - 14.0, y) * 0.7
+				ci.draw_rect(Rect2(floorf(x), floorf(y), L, 1), Color(1.0, 0.92, 0.75, (0.4 + 0.6 * (tw - 0.55) / 0.45) * sun_up * fade))
+	# current lines drifting across
+	for s: Vector2 in sit_streaks:
+		var y: float = hz + 9 + s.y * s.y * (wb - hz - 12)
+		var L: float = 2.0 + s.y * 10.0
+		ci.draw_rect(Rect2(floorf(s.x), floorf(y), L, 1), Color(0.95, 0.88, 1.0, 0.07 + 0.18 * s.y))
+	# rises
+	for r in sit_rings:
+		var y: float = hz + 9 + r["d"] * r["d"] * (wb - hz - 12)
+		var rr: float = (2.0 + r["t"] * 6.0) * (0.4 + r["d"])
+		Paint.ring(ci, Vector2(r["x"], y), rr, Color(1, 0.95, 1, 0.5 * (1.0 - r["t"] / 3.5)), 0.22)
+	# low mist burning off
+	for m: Vector3 in sit_mists:
+		var y: float = hz + 8 + m.y * 40.0
+		Paint.ellipse(ci, Vector2(m.x, y), m.z, 3.0, Color(0.95, 0.86, 0.95, 0.09 * (1.2 - glow)))
+	# bugs catching the light
+	var hk: float = _hatch()["k"]
+	for b in int(4 + hk * 30.0):
+		var bx := fposmod(Paint.h1(b * 3.3) * W + sin(time * 0.7 + b) * 20.0 + time * 3.0, W)
+		var by := hz - 4 + Paint.h1(b * 5.1) * 40.0 + sin(time * 2.0 + b * 1.7) * 6.0
+		ci.draw_rect(Rect2(floorf(bx), floorf(by), 1, 1), Color(1.0, 0.95, 0.80, 0.5 + 0.4 * sin(time * 9.0 + b)))
+	# birds crossing the sky
+	for b in sit_birds:
+		var flap := 2.0 if int(time * 6.0 + b["ph"]) % 2 == 0 else -1.0
+		var bp := Vector2(b["x"], b["y"]).floor()
+		var bc := Color(0.10, 0.07, 0.14, 0.85)
+		ci.draw_line(bp + Vector2(-4, -flap), bp, bc)
+		ci.draw_line(bp, bp + Vector2(4, -flap), bc)
+
+	# --- your bank: grass, a rock with the coffee, the rod leaning beside you
+	var bank := Color(0.08, 0.08, 0.09).lerp(Color(0.16, 0.16, 0.14), glow)
+	if env == "deschutes":
+		bank = Color(0.12, 0.09, 0.08).lerp(Color(0.26, 0.20, 0.14), glow)
+	for x in range(0, W, 2):
+		var y := wb - 4.0 + sin(x * 0.03) * 3.0 + Paint.h1(x) * 3.0
+		ci.draw_rect(Rect2(x, y, 2, H - y), bank)
+	Paint.ellipse(ci, Vector2(92, 252), 26, 11, bank.lightened(0.12))
+	Paint.ellipse(ci, Vector2(88, 248), 18, 6, bank.lightened(0.2))
+	ci.draw_rect(Rect2(94, 233, 8, 12), Color(0.62, 0.62, 0.66))
+	ci.draw_rect(Rect2(94, 233, 8, 2), Color(0.80, 0.80, 0.84))
+	ci.draw_rect(Rect2(95, 235, 1, 9), Color(1.0, 0.85, 0.75, 0.5 * glow + 0.2))
+	for st in 6:
+		var k := fmod(time * 0.25 + st * 0.17, 1.0)
+		var sx := 98.0 + sin(time * 0.9 + st * 1.4) * 3.0 * k
+		ci.draw_rect(Rect2(floorf(sx), floorf(230.0 - k * 26.0), 1, 2), Color(1, 1, 1, 0.35 * (1.0 - k)))
+	var r0 := Vector2(W - 6, H + 2)
+	var r1 := Vector2(W - 150, 172)
+	ci.draw_line(r0, r1, Color(0.16, 0.10, 0.08), 2.0)
+	ci.draw_line(r0, r0.lerp(r1, 0.12), Color(0.70, 0.56, 0.38), 3.0)
+	ci.draw_circle(r0.lerp(r1, 0.03), 4.0, Color(0.20, 0.20, 0.22))
+	ci.draw_line(r0.lerp(r1, 0.3), r1, Color(1.0, 0.78, 0.6, 0.25 * glow), 1.0)
+	var line_pts := PackedVector2Array()
+	for k in 9:
+		var t := k / 8.0
+		line_pts.append(r1.lerp(Vector2(r1.x + 30, 214), t) + Vector2(0, sin(t * PI) * 8.0))
+	ci.draw_polyline(line_pts, Color(0.95, 0.90, 0.66, 0.5))
+	# grass blades in front of you, swaying
+	for bl: Vector4 in sit_blades:
+		var base := Vector2(bl.x, H + 2)
+		var sway := sin(time * 0.8 * bl.w + bl.z) * 4.0
+		var tip := base + Vector2(sway, -bl.y)
+		ci.draw_line(base, base.lerp(tip, 0.5) + Vector2(sway * 0.2, 0), Color(0.06, 0.07, 0.07), 1.0)
+		ci.draw_line(base.lerp(tip, 0.5) + Vector2(sway * 0.2, 0), tip, Color(0.08, 0.09, 0.08), 1.0)
+		if glow > 0.3:
+			ci.draw_rect(Rect2(tip.floor(), Vector2.ONE), Color(1.0, 0.75, 0.6, 0.4 * glow))
+
+	# a thought, drifting by
+	if sit_text_t >= 0.0:
+		var a := smoothstep(0.0, 4.0, sit_text_t) * (1.0 - smoothstep(11.0, 16.0, sit_text_t))
+		PixelFont.draw_centered(ci, W / 2.0, 52, sit_text, Color(1.0, 0.95, 0.88, a * 0.95))
+	if sit_phase == 1 and sit_t < 9.0:
+		var a := smoothstep(2.0, 4.0, sit_t) * (1.0 - smoothstep(7.0, 9.0, sit_t))
+		PixelFont.draw_centered(ci, W / 2.0, H - 10, "SPACE OR T TO GET UP", Color(1, 1, 1, 0.4 * a), 1, false)
+
+
+func _draw_sit_fade(ci: CanvasItem) -> void:
+	var a := 0.0
+	match sit_phase:
+		0:
+			a = smoothstep(0.0, 1.2, sit_t)
+		1:
+			a = 1.0 - smoothstep(0.0, 3.0, sit_t)
+		2:
+			a = smoothstep(0.0, 1.2, sit_t)
+	if a > 0.0:
+		ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.01, 0.04, a))

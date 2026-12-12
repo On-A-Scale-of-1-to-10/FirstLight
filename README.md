@@ -30,6 +30,7 @@ committing to an art pipeline.
 | R | flip a rock: the rock's underside in one hand, your fly box in the other |
 | B | watch the bugs in the air, fly box in hand |
 | F | just open the fly box |
+| T | sit a while on the bank (first person, slow sunrise, thoughts of Dad) |
 | Esc or M | back to the map |
 | H | toggle hints |
 
@@ -130,6 +131,13 @@ Madison; caddis and salmonflies on the Deschutes. Each water type favors differe
   draws more refusals. Generic patterns (Parachute Adams, Hare's Ear, Woolly Bugger) sit in
   between. In bot tests, a hatch-matched dry caught 12 fish in 19 casts against 10 in 27 with
   an Adams. A matched nymph at Trout Creek hooked 5 in 27, against 0 in 35 with a Hare's Ear.
+
+**Sit a while (T).** At any spot, sit down on the bank. The view drops into first person,
+looking across the river: the far country of that river, the sun coming up over roughly four
+minutes, glitter on the water, mist burning off, birds crossing, the odd rise, your rod
+leaning beside you and the coffee steaming. The creek and birdsong come up. Every so often
+a quiet thought about Dad drifts by. The lines live in `scripts/thoughts.gd`, so put your
+own words there. There's nothing to catch and nothing to do. Space or T gets you back up.
 
 **The take.** After the rise, wait a beat (~0.1 s), then lift. Too quick pulls it out of
 the fish's mouth, and too slow means it spits the fly. To fight the fish, hold to reel
