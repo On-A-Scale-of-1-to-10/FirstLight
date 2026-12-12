@@ -161,6 +161,11 @@ var sit_blades: Array = []
 var unfade := 0.0
 
 
+var day: Dictionary = {}
+var hat_id := "dad"
+var rain: Array = []
+
+
 func _ready() -> void:
 	rng.randomize()
 	var st := game_state()
@@ -170,6 +175,14 @@ func _ready() -> void:
 	spot = Rivers.spot(ri, int(st.get("spot", 0)))
 	env = river["env"]
 	reach.build(spot, env, rng)
+	# today's conditions, from the gauges and the forecast
+	var days: Array = st.get("day", [])
+	if days.size() > ri:
+		day = days[ri]
+		var ratio: float = day["ratio"]
+		reach.flow = clampf(0.75 + 0.25 * ratio, 0.85, 1.25)
+		reach.stain = clampf((ratio - 1.4) / 0.9, 0.0, 0.8)
+	hat_id = str(st.get("hat", "dad"))
 	water_tex = reach.bake()
 	rig = int(spot["best"])
 	fly_id = last_fly[rig]
@@ -181,8 +194,12 @@ func _ready() -> void:
 		hl[i] = hl[j]
 		hl[j] = tmp
 	var t0 := rng.randf_range(45.0, 100.0)
+	var hatch_mult := 1.0
+	match str(day.get("sky", "")):
+		"HIGH OVERCAST", "DRIZZLE": hatch_mult = 1.3
+		"CLEAR": hatch_mult = 0.85
 	for k in 4:
-		var dur := rng.randf_range(170.0, 260.0)
+		var dur := rng.randf_range(170.0, 260.0) * hatch_mult
 		hatches.append({"bug": hl[k % hl.size()], "t0": t0, "t1": t0 + dur})
 		t0 += dur + rng.randf_range(50.0, 110.0)
 	var sseg: Dictionary = reach.segs[clampi(int(spot.get("start", 0)), 0, reach.segs.size() - 1)]
@@ -1317,6 +1334,7 @@ func _draw_fg() -> void:
 	_draw_cast_cues(ci)
 	_draw_near_bank(ci, false)
 	_draw_air(ci)
+	_draw_weather(ci)
 	_draw_hud(ci)
 	if state == S.LANDED:
 		_draw_card(ci)
@@ -1638,9 +1656,11 @@ func _draw_angler(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(bx - 3, f.y - 14, 6, 4), Color(0.32, 0.32, 0.18))
 	ci.draw_rect(Rect2(bx + 3, f.y - 16, 1, 8), rim)
 	ci.draw_rect(Rect2(bx - 2, f.y - 20, 4, 4), Color(0.30, 0.20, 0.16))
-	ci.draw_rect(Rect2(bx - 4, f.y - 21, 8, 2), Color(0.66, 0.52, 0.34))
-	ci.draw_rect(Rect2(bx - 2, f.y - 23, 4, 2), Color(0.58, 0.44, 0.28))
-	ci.draw_rect(Rect2(bx + 1, f.y - 23, 1, 2), rim)
+	if hat_id == "none":
+		ci.draw_rect(Rect2(bx - 2, f.y - 21, 4, 2), Color(0.25, 0.18, 0.14))
+	else:
+		Kit.draw_hat(ci, Vector2(bx, f.y - 20), 0.55, hat_id, 1.0, 0.9, Color(0, 0, 0, 0), true)
+		ci.draw_rect(Rect2(bx + 1, f.y - 22, 1, 1), rim)
 	var hs := P3(hand3)
 	ci.draw_line(Vector2(bx + 3, f.y - 15), hs, Color(0.42, 0.42, 0.24))
 	var bend := 0.0
@@ -2504,3 +2524,20 @@ func _draw_sit_fade(ci: CanvasItem) -> void:
 			a = smoothstep(0.0, 1.2, sit_t)
 	if a > 0.0:
 		ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.01, 0.04, a))
+
+
+## Soft rain on drizzly days, fog low over the water early on foggy ones.
+func _draw_weather(ci: CanvasItem) -> void:
+	match str(day.get("sky", "")):
+		"DRIZZLE":
+			for i in 70:
+				var x := fposmod(Paint.h1(i * 3.1) * W + time * 14.0, W)
+				var y := fposmod(Paint.h1(i * 7.7) * H + time * 160.0 * (0.8 + 0.4 * Paint.h1(i)), H)
+				ci.draw_line(Vector2(x, y), Vector2(x - 1, y + 4), Color(0.85, 0.88, 1.0, 0.22))
+		"FOG THEN SUN":
+			var a := clampf(1.0 - time / 420.0, 0.0, 1.0) * 0.28
+			if a > 0.01:
+				for i in 6:
+					var y := 80.0 + i * 22.0
+					var x := fposmod(time * (3.0 + i) + i * 90.0, W + 200.0) - 100.0
+					Paint.ellipse(ci, Vector2(x, y), 160, 10, Color(0.92, 0.88, 0.95, a))

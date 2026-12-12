@@ -231,6 +231,10 @@ func add_rock(p: Vector2, r: float, hidden := false) -> void:
 		buckets[k].append(rock)
 
 
+var flow := 1.0      # today's gauge: >1 high water, <1 low and clear
+var stain := 0.0     # off-color water after rain
+
+
 func current_at(p: Vector2, time: float) -> Vector2:
 	if p.y < WATER_TOP or p.y > WATER_BOT:
 		return Vector2.ZERO
@@ -238,7 +242,7 @@ func current_at(p: Vector2, time: float) -> Vector2:
 	var u := (p.y - WATER_TOP) / (WATER_BOT - WATER_TOP)
 	var w := wid[i]
 	var b := base[i]
-	var s := MAXS * spd[i] * (b + (1.0 - b) * exp(-pow((u - 0.56) / w, 2.0)))
+	var s := MAXS * flow * spd[i] * (b + (1.0 - b) * exp(-pow((u - 0.56) / w, 2.0)))
 	s *= 0.4 + 0.6 * smoothstep(0.0, 0.1, u)
 	s *= 0.4 + 0.6 * (1.0 - smoothstep(0.88, 1.0, u))
 	s *= 0.9 + 0.1 * sin(p.x * 0.03 + time * 0.8 + u * 5.0)
@@ -285,6 +289,7 @@ func bake() -> ImageTexture:
 			elif t == "pocket":
 				c = c.lerp(Color(0.40, 0.42, 0.52), 0.15)
 			c += tint
+			c = c.lerp(Color(0.42, 0.36, 0.26), stain * (0.35 + 0.3 * clampf(dd, 0.0, 1.0)))
 			c = c.lerp(Color(0.85, 0.55, 0.66), (1.0 - u) * (1.0 - u) * 0.18)
 			var n := Paint.h1(px * 13.1 + py * 7.7) - 0.5
 			c = Color(c.r + n * 0.025, c.g + n * 0.025, c.b + n * 0.025)

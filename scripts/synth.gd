@@ -35,6 +35,8 @@ const SONGS := [
 		"kick": "x.......x.......x.......x.....x.",
 		"snare": "....x.......x.......x.......x...",
 	},
+	{"station": "AM 1340", "title": "...STATIC...", "kind": "static", "ghost": 2},
+	{"station": "RADIO OFF", "title": "", "kind": "off"},
 ]
 
 var mode: int = Mode.SILENT
@@ -45,6 +47,18 @@ var reel_rate := 0.0
 var master := 0.8
 var calm_birds := false   # sitting by the river: more birdsong
 var radio_vol := 0.8      # the dashboard volume knob
+# kitchen: kettles, percolators, pours
+var boil := 0.0           # 0 quiet .. 1 rolling boil
+var perk := 0.0           # percolator: rate of the little burbles
+var pour := 0.0           # water pouring
+var whistle := 0.0        # the kettle whistle
+var drip := 0.0           # drip machine gurgle
+var _kind := ""
+var _perk_acc := 0.0
+var _pour_lp := 0.0
+var _boil_lp := 0.0
+var _wh_ph := 0.0
+var _drip_acc := 0.0
 
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
@@ -119,13 +133,22 @@ func set_mode(m: int) -> void:
 	_gain = 0.0
 	machine = 0.0
 	grinder = 0.0
+	boil = 0.0
+	perk = 0.0
+	pour = 0.0
+	whistle = 0.0
+	drip = 0.0
 	reel_rate = 0.0
 	calm_birds = false
 
 
 func next_station() -> void:
 	_load_song((station + 1) % SONGS.size())
-	_static = 1.0
+	_static = 0.0 if _kind == "off" else 1.0
+
+
+func radio_on() -> bool:
+	return _kind != "off"
 
 
 func song_info() -> Dictionary:
@@ -160,6 +183,9 @@ func tick() -> void:
 func _load_song(i: int) -> void:
 	station = i
 	var s: Dictionary = SONGS[i]
+	_kind = s.get("kind", "")
+	if not s.has("riff"):
+		s = SONGS[int(s.get("ghost", 0))]
 	_riff = PackedInt32Array(s["riff"])
 	_kick = _pattern(s["kick"])
 	_snare = _pattern(s["snare"])
@@ -207,6 +233,8 @@ func _process(delta: float) -> void:
 
 
 func _radio(inv: float) -> float:
+	if _kind == "off":
+		return 0.0
 	_song_t += inv
 	var step := int(_song_t / _step_len) % 32
 	if step != _step:
@@ -251,6 +279,13 @@ func _radio(inv: float) -> float:
 	_rlp += 0.58 * (x - _rlp)
 	_rlp2 += 0.07 * (_rlp - _rlp2)
 	var y := (_rlp - _rlp2) * 1.5
+	if _kind == "static":
+		# a dead AM station: hiss that breathes, a far-off song drifting in and out
+		var fade := 0.5 + 0.5 * sin(_t * 0.31) * sin(_t * 0.13 + 1.0)
+		_n1 += 0.5 * ((randf() * 2.0 - 1.0) - _n1)
+		y = y * 0.18 * fade + _n1 * (0.22 - 0.08 * fade)
+		if randf() < 0.0008:
+			y += (randf() - 0.5) * 0.6
 	if _static > 0.0:
 		y = y * (1.0 - _static) + (randf() * 2.0 - 1.0) * _static * 0.3
 	if randf() < 0.0003:
@@ -276,7 +311,33 @@ func _creek(inv: float) -> float:
 
 
 func _kitchen(inv: float) -> float:
-	var s := _birds(inv, 5.0, 14.0) * 0.45
+	var s := _birds(inv, 1.5, 6.0) * 0.6 if calm_birds else _birds(inv, 5.0, 14.0) * 0.45
+	if boil > 0.01:
+		_boil_lp += 0.25 * ((randf() * 2.0 - 1.0) - _boil_lp)
+		s += _boil_lp * boil * 0.12
+		if randf() < boil * boil * 0.002:
+			_pl_t = 0.0
+			_pl_amt = 0.15 + 0.2 * boil
+	if perk > 0.01:
+		_perk_acc += inv * perk * 3.0
+		if _perk_acc >= 1.0:
+			_perk_acc = randf() * 0.3
+			_pl_t = 0.0
+			_pl_amt = 0.35
+	if drip > 0.01:
+		_drip_acc += inv * drip * 4.0
+		if _drip_acc >= 1.0:
+			_drip_acc = randf() * 0.6
+			_pl_t = 0.0
+			_pl_amt = 0.2
+		_boil_lp += 0.08 * ((randf() * 2.0 - 1.0) - _boil_lp)
+		s += _boil_lp * drip * 0.06 * (0.5 + 0.5 * sin(_t * 2.3))
+	if pour > 0.01:
+		_pour_lp += 0.4 * ((randf() * 2.0 - 1.0) - _pour_lp)
+		s += _pour_lp * pour * 0.16 * (0.85 + 0.15 * sin(_t * 40.0))
+	if whistle > 0.01:
+		_wh_ph = fmod(_wh_ph + (1650.0 + 30.0 * sin(_t * 9.0)) * inv, 1.0)
+		s += sin(_wh_ph * TAU) * whistle * 0.07
 	if machine > 0.01:
 		_pump_ph = fmod(_pump_ph + 50.0 * inv, 1.0)
 		var sq := 1.0 if _pump_ph < 0.5 else -1.0

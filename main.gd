@@ -12,7 +12,9 @@ const SCENES := {
 }
 
 var synth: Synth
-var state := {"calm": 0.6, "espresso": -1.0, "fish": [], "river": 0, "spot": 0}
+var state := {"calm": 0.6, "espresso": -1.0, "fish": [], "river": 0, "spot": 0,
+	"brew": "espresso", "road_cup": true, "hat": "dad", "vehicle": 0, "dawn": 0.15,
+	"tickets": 0, "day": []}
 
 var world: Node2D
 var fade: ColorRect
@@ -22,6 +24,9 @@ var busy := false
 
 func _ready() -> void:
 	_setup_input()
+	var drng := RandomNumberGenerator.new()
+	drng.randomize()
+	state["day"] = Kit.make_day(drng)
 	world = Node2D.new()
 	add_child(world)
 
@@ -58,6 +63,23 @@ func _ready() -> void:
 		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('scene') || ''")
 		if q is String and SCENES.has(q):
 			start = q
+		if OS.is_debug_build():
+			# test fixtures: jump into the middle of a scene for screenshots
+			var dev := {}
+			for key in ["brew", "step", "mphase", "vehicle", "view", "cop", "stop", "hat", "sky", "route", "el", "tab"]:
+				var dv = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
+				if dv is String and dv != "":
+					dev[key] = dv
+			state["dev"] = dev
+			if dev.has("hat"):
+				state["hat"] = dev["hat"]
+			if dev.has("vehicle"):
+				state["vehicle"] = int(dev["vehicle"])
+			if dev.has("brew"):
+				state["brew"] = dev["brew"]
+			if dev.has("sky"):
+				for dd in state["day"]:
+					dd["sky"] = dev["sky"]
 		for key in ["river", "spot"]:
 			var v = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
 			if v is String and v.is_valid_int():

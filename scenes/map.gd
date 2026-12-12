@@ -239,6 +239,14 @@ func _draw_info(ci: CanvasItem, r: Dictionary) -> void:
 	y += 3
 	var best: int = s["best"]
 	PixelFont.draw(ci, Vector2(x, y), "BEST: " + Rivers.METHOD_NAMES[best], METHOD_COL[best])
+	var days: Array = game_state().get("day", [])
+	if days.size() > ri:
+		var d: Dictionary = days[ri]
+		y += 10
+		var stc: Color = {"LOW": Color(0.95, 0.80, 0.45), "NORMAL": Color(0.55, 0.90, 0.60), "HIGH": Color(0.95, 0.50, 0.40)}[d["status"]]
+		PixelFont.draw(ci, Vector2(x, y), "TODAY: %d CFS, %s" % [int(d["cfs"]), d["status"]], stc, 1, false)
+		y += 8
+		PixelFont.draw(ci, Vector2(x, y), "%s, HI %d" % [d["sky"], d["hi"]], Color(0.8, 0.82, 0.9), 1, false)
 	var go := Rect2(box.position.x + 6, box.end.y - 32, box.size.x - 12, 26)
 	ci.draw_rect(go, Color(0.20, 0.30, 0.24, 0.8 + 0.2 * sin(time * 3.0)))
 	PixelFont.draw_centered(ci, go.get_center().x, go.position.y + 5, "SPACE - FISH HERE", Color(0.85, 1.0, 0.88))

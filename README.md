@@ -32,13 +32,32 @@ committing to an art pipeline.
 | F | just open the fly box |
 | T | sit a while on the bank (first person, slow sunrise, thoughts of Dad) |
 | Esc or M | back to the map |
+| **In the kitchen** | |
+| Up / Down, Space | choose a brew method, then menu items |
+| Space (hold / tap), Left / Right | each brewing step says what it wants |
+| E or X | sip your coffee |
 | **On the drive** | |
-| Up / Down, Space | pick a route at the fork |
+| Left / Right, Up / Down, Space | at the fork: pick your rig and your route |
 | V | switch between the outside view and the cab |
-| Space, Up / Down | next station, radio volume (or click the knobs) |
+| hold Up / W | a little gas (Down eases off) |
+| Space, Left / Right | next station (including static and off), radio volume |
 | C | take a drag of the cigarette (lights another when it's burned out) |
-| E or X | sip the espresso |
+| E or X | sip the coffee in the cupholder |
 | H | toggle hints |
+
+## The morning
+Choose how to make coffee. Every method is a few small hands-on steps:
+- **Espresso:** set the grinder dial fine and grind 18 g, tamp firm and level, then pull the shot and stop at 25-30 seconds as it turns blond.
+- **Old school percolator:** fill it to the line, grind coarse-ish, then ride the stove flame so it burbles gently (not a rolling boil), and pull it off when the glass knob looks right. Pour a cup.
+- **Drip machine:** crease the filter, grind medium, fill the tank to the 8-cup line, flip the switch and listen to it gurgle. Pour a cup.
+- **French press:** grind coarse, take the kettle off just short of the boil (195-205 F), bloom, stir, top off, steep four minutes, and plunge slowly. If you push too hard it spurts. Pour a cup.
+- **Truck stop swill:** skip it. There's a stop on the drive with three pots on warmers, styrofoam cups, creamer and sugar, and hot dogs that have been turning since dawn.
+
+Then the morning is yours, with no clock:
+- **Sit with the first cup** at the window, first person. Watch the light come up, the feeder swing and the cat sleep, and sip when you like. Sitting a while (or finishing the cup) steadies your hands for the cast.
+- **Check the forecast and the gauges** on a tablet. You get the forecast for Roscoe, Ennis or Maupin (sky, highs and lows, wind, hour by hour) and a 7-day hydrograph for the USGS gauge near each river, compared with its median. The readings are simulated, but they're real for the day: high water runs faster and off-color, low water is clear and spooky, and overcast or drizzle makes hatches last longer. Drizzle and fog also show up at the river.
+- **Fill a second cup for the road**, or don't, and the cupholder stays empty.
+- **Pick a hat** from the pegs by the door: dad hat, floppy bucket hat, trucker snapback, Euro punk flat-brim, wide-brim straw, wool watch cap, tweed flat cap, or none. It's on your head at the river, in the driver's seat, and (as the brim at the top of your view) in the cab.
 
 ## The drive (slow TV)
 At the fork you choose how long the morning lasts: the **highway** (about a minute),
@@ -50,6 +69,12 @@ freshener swinging from the mirror, the radio's glowing face and knobs, espresso
 steaming in the cupholder, and a cigarette smoldering in the ashtray. The country
 changes as you go (forest, farmland with barns and hay, a river valley, a small town
 with porch lights and a diner sign, open sage hills), and the sun comes up the whole way.
+Pick a rig at the fork: the **new Tacoma**, an **old '87 pickup** (slide-rule AM/FM dial, fuzzy dice), a **Subaru wagon** (roof box, an old fly hanging from the mirror), or an **old camper van** (tape deck, beads, top speed: scenic). Each looks different from the outside and from the driver's seat.
+
+Hold **Up** for a little gas. The miles and the sunrise fly by, but a radar detector on the dash starts to chirp. Ease off in a couple of seconds and you're nearly at the exit. Push it too long and there are lights in the mirror: a short, polite conversation that adds a few minutes. The first time you get a warning. After that it's a ticket, and your hands are a little less steady at the water.
+
+The radio cycles through three stations, a dead AM station that's mostly static with a song drifting in and out, and off.
+
 Nothing to win. Just the drive.
 
 ## Rivers and spots
