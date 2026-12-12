@@ -1942,17 +1942,10 @@ func _draw_air(ci: CanvasItem) -> void:
 			continue
 		var bug: Dictionary = Bugs.BUGS[b["id"]]
 		var flap := int(time * 14.0 + b["ph"] * 3.0) % 2
-		match bug["order"]:
-			"mayfly":
-				ci.draw_rect(Rect2(sp, Vector2(1, 2 + flap)), (bug["wing"] as Color).lightened(0.35))
-				ci.draw_rect(Rect2(sp + Vector2(-1, 2), Vector2(3, 1)), (bug["body"] as Color).lightened(0.1))
-			"caddis":
-				ci.draw_rect(Rect2(sp, Vector2(2, 1)), (bug["wing"] as Color).lightened(0.1 * flap))
-			"stone":
-				ci.draw_rect(Rect2(sp, Vector2(3, 1)), bug["body"])
-				ci.draw_rect(Rect2(sp + Vector2(0, -1 - flap), Vector2(3, 1)), bug["wing"])
-			_:
-				ci.draw_rect(Rect2(sp, Vector2.ONE), Color(0.15, 0.12, 0.15, 0.8))
+		if bug["order"] == "midge":
+			ci.draw_rect(Rect2(sp, Vector2.ONE), Color(0.15, 0.12, 0.15, 0.8))
+		else:
+			Bugs.draw_tiny(ci, b["id"], sp, flap, 1.0 if sin(b["ph"]) > 0.0 else -1.0)
 	# swallows work the hatch
 	var hk: float = _hatch()["k"]
 	if hk > 0.3:
@@ -1990,7 +1983,7 @@ func _open_overlay(st: int) -> void:
 		var cells: Array = []
 		for cy in 3:
 			for cx in 3:
-				cells.append(Vector2(-52 + cx * 52, -30 + cy * 30))
+				cells.append(Vector2(-56 + cx * 56, -34 + cy * 34))
 		cells.shuffle()
 		for i in n:
 			var r := rng.randf() * tot
@@ -2001,7 +1994,8 @@ func _open_overlay(st: int) -> void:
 					pick = k
 					break
 			rock_bugs.append({"id": pick, "p": (cells[i] as Vector2) + Vector2(rng.randf_range(-8, 8), rng.randf_range(-5, 5)),
-				"d": 1.0 if rng.randf() < 0.5 else -1.0, "v": rng.randf_range(2.0, 6.0), "ph": rng.randf() * TAU})
+				"d": 1.0 if rng.randf() < 0.5 else -1.0, "v": rng.randf_range(2.0, 6.0), "ph": rng.randf() * TAU,
+				"cased": rng.randf() < 0.4})
 		drips.clear()
 		if synth():
 			synth().splash(0.2)
@@ -2124,40 +2118,19 @@ func _draw_overlay(ci: CanvasItem) -> void:
 
 func _draw_rock(ci: CanvasItem, k: float) -> void:
 	var c := Vector2(128, 132)
-	var skin := Color(0.86, 0.64, 0.50)
-	var sleeve := Color(0.34, 0.36, 0.22)
 	PixelFont.draw_centered(ci, c.x, 18, "UNDER A ROCK FROM THE " + Rivers.WATER[rock_water]["name"], Color(1, 0.92, 0.82))
-	# arm + palm under the rock
-	fan(ci, PackedVector2Array([Vector2(0, 270), Vector2(0, 206), Vector2(70, 200), Vector2(110, 230), Vector2(60, 270)]), sleeve)
-	Paint.ellipse(ci, c + Vector2(-20, 78 * k), 46, 20, skin.darkened(0.1))
+	ci.draw_texture(Bugs.tex("rock_hand_back"), Vector2.ZERO)
 	# the rock, flipping over (vertical squash)
-	var ry := 72.0 * maxf(0.08, k)
-	Paint.ellipse(ci, c + Vector2(3, 5), 98, ry, Color(0.06, 0.05, 0.08, 0.6))
-	Paint.ellipse(ci, c, 98, ry, Color(0.36, 0.32, 0.34))
-	Paint.ellipse(ci, c + Vector2(-6, -ry * 0.1), 90, ry * 0.88, Color(0.42, 0.37, 0.38))
-	var rr := RandomNumberGenerator.new()
-	rr.seed = 7
-	for i in 60:
-		var p := Vector2(rr.randf_range(-85, 85), rr.randf_range(-62, 62) * maxf(0.08, k))
-		if (p.x / 90.0) * (p.x / 90.0) + (p.y / maxf(ry, 1.0)) * (p.y / maxf(ry, 1.0)) > 0.85:
-			continue
-		var tone := rr.randf()
-		var col := Color(0.30, 0.27, 0.29) if tone < 0.5 else Color(0.50, 0.46, 0.44)
-		if tone > 0.85:
-			col = Color(0.36, 0.40, 0.22)   # algae
-		Paint.ellipse(ci, c + p, rr.randf_range(2, 6), rr.randf_range(1, 3), col)
-	# wet sheen
-	ci.draw_line(c + Vector2(-60, -ry * 0.6), c + Vector2(-20, -ry * 0.75), Color(1, 0.95, 1, 0.35), 1.0)
-	# fingers curling over the near edge, thumb on the side
-	for i in 4:
-		Paint.ellipse(ci, c + Vector2(-46 + i * 15, ry - 4), 6, 9, skin)
-		ci.draw_rect(Rect2(c + Vector2(-48 + i * 15, ry - 12), Vector2(4, 2)), skin.lightened(0.15))
-	Paint.ellipse(ci, c + Vector2(-94, 10), 8, 14, skin)
+	var rt := Bugs.tex("rock_under")
+	ci.draw_set_transform(c, 0.0, Vector2(1, maxf(0.08, k)))
+	ci.draw_texture(rt, -(rt.get_size() / 2.0).floor())
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if k > 0.9:
 		for b in rock_bugs:
-			Bugs.draw_nymph(ci, b["id"], c + (b["p"] as Vector2), 2, time + b["ph"], b["d"])
+			Bugs.draw_nymph(ci, b["id"], c + (b["p"] as Vector2), 1, time * (0.5 + b["v"] * 0.15) + b["ph"], b["d"], b["cased"])
+	ci.draw_texture(Bugs.tex("rock_hand_front"), Vector2.ZERO)
 	for d in drips:
-		var y: float = c.y + ry + d["t"] * 120.0
+		var y: float = c.y + 70.0 * k + d["t"] * 120.0
 		ci.draw_rect(Rect2(c.x + d["x"] * 0.6, y, 1, 2), Color(0.7, 0.75, 0.95, 0.7 * (1.0 - d["t"] / 0.8)))
 
 
@@ -2177,7 +2150,8 @@ func _draw_air_close(ci: CanvasItem, k: float) -> void:
 		for b in air_close:
 			var bp: Vector2 = b["p"]
 			if bp.length() < r - 8.0:
-				Bugs.draw_adult(ci, b["id"], c + bp, 3, int(time * 10.0 + b["ph"] * 4.0) % 2)
+				var vx: float = (b["v"] as Vector2).x
+				Bugs.draw_adult(ci, b["id"], c + bp, 1, int(time * 10.0 + b["ph"] * 4.0) % 2, 1.0 if vx >= 0.0 else -1.0)
 	Paint.ring(ci, c, r + 2, Color(0.9, 0.85, 0.8, 0.6), 1.0)
 	# fish rising in the view during a hatch
 	var hk: float = _hatch()["k"]
@@ -2188,10 +2162,6 @@ func _draw_air_close(ci: CanvasItem, k: float) -> void:
 func _draw_flybox(ci: CanvasItem, k: float) -> void:
 	var slide := (1.0 - k) * 220.0
 	var bx := Rect2(262 + slide, 46, 206, 182)
-	var skin := Color(0.86, 0.64, 0.50)
-	# hand holding the box from the bottom right
-	fan(ci, PackedVector2Array([Vector2(480, 270), Vector2(480, 214), Vector2(420 + slide, 222), Vector2(392 + slide, 270)]), Color(0.34, 0.36, 0.22))
-	Paint.ellipse(ci, Vector2(430 + slide, bx.end.y + 4), 34, 12, skin)
 	ci.draw_rect(Rect2(bx.position - Vector2(0, 26), Vector2(bx.size.x, 26)), Color(0.20, 0.22, 0.26))   # open lid
 	ci.draw_rect(Rect2(bx.position + Vector2(4, -22), Vector2(bx.size.x - 8, 18)), Color(0.28, 0.30, 0.34))
 	ci.draw_rect(bx, Color(0.24, 0.26, 0.30))
@@ -2209,11 +2179,12 @@ func _draw_flybox(ci: CanvasItem, k: float) -> void:
 		ci.draw_rect(sr, Color(0.55, 0.53, 0.50), false, 1.0)
 		if i < lst.size():
 			var f: Dictionary = lst[i]
-			Bugs.draw_fly(ci, f, sr.get_center() + Vector2(0, -3), 2)
+			Bugs.draw_fly(ci, f, sr.get_center() + Vector2(0, -1), 1)
 			if f["id"] == fly_id:
 				ci.draw_rect(Rect2(sr.position + Vector2(2, 2), Vector2(3, 3)), Color(0.3, 0.7, 0.4))
 			if i == box_cur:
 				ci.draw_rect(Rect2(sr.position - Vector2(1, 1), sr.size + Vector2(2, 2)), Color(1, 0.85, 0.35), false, 2.0)
+	ci.draw_texture(Bugs.tex("box_hand"), Vector2(256 + slide, 0))
 	if box_cur < lst.size():
 		var f: Dictionary = lst[box_cur]
 		var nm := "%s  #%d" % [f["name"], f["hook"]]

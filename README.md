@@ -149,8 +149,10 @@ scripts/rivers.gd     the three rivers: lat/lon courses, named spots, water type
                       method suitability, species per river
 scripts/reach.gd      builds a walkable reach from a spot: current field, rocks, logs,
                       bends (display warp), baked water texture
-scripts/bugs.gd       insects, river food webs, the 19 flies, match scoring, and the
-                      procedural pixel art for flies, nymphs and adults
+scripts/bugs.gd       insects, river food webs, the 19 flies, match scoring, sprite drawing
+tools/make_sprites.py paints the flies, nymphs, adults, rock and hands as vector art at 8x
+                      with cairo, then shrinks them to pixel art in assets/sprites/.
+                      Rerun it after changing a pattern: `python3 tools/make_sprites.py --sheet`
 scenes/*.gd           title, morning, drive, map, stream
 ```
 
