@@ -32,7 +32,25 @@ committing to an art pipeline.
 | F | just open the fly box |
 | T | sit a while on the bank (first person, slow sunrise, thoughts of Dad) |
 | Esc or M | back to the map |
+| **On the drive** | |
+| Up / Down, Space | pick a route at the fork |
+| V | switch between the outside view and the cab |
+| Space, Up / Down | next station, radio volume (or click the knobs) |
+| C | take a drag of the cigarette (lights another when it's burned out) |
+| E or X | sip the espresso |
 | H | toggle hints |
+
+## The drive (slow TV)
+At the fork you choose how long the morning lasts: the **highway** (about a minute),
+the **back roads** (about 8 minutes, 41 miles) or **the long way** (about 18 minutes,
+76 miles). A GPS on the dash always shows the route, where you are and your ETA, so you
+know you'll get there. The view drifts every minute or two between the side-on shot of
+the Tacoma and first person from the cab: the road through the windshield, a pine air
+freshener swinging from the mirror, the radio's glowing face and knobs, espresso
+steaming in the cupholder, and a cigarette smoldering in the ashtray. The country
+changes as you go (forest, farmland with barns and hay, a river valley, a small town
+with porch lights and a diner sign, open sage hills), and the sun comes up the whole way.
+Nothing to win. Just the drive.
 
 ## Rivers and spots
 Courses are stylized from real coordinates; spot names are what anglers actually call them.

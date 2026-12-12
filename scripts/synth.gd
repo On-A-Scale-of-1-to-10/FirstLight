@@ -44,6 +44,7 @@ var grinder := 0.0
 var reel_rate := 0.0
 var master := 0.8
 var calm_birds := false   # sitting by the river: more birdsong
+var radio_vol := 0.8      # the dashboard volume knob
 
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
@@ -194,7 +195,7 @@ func _process(delta: float) -> void:
 		_gain += (target - _gain) * 0.0003
 		var s := 0.0
 		if mode == Mode.RADIO:
-			s = _radio(inv) + _road()
+			s = _radio(inv) * radio_vol * 1.25 + _road()
 		elif mode == Mode.CREEK:
 			s = _creek(inv)
 		elif mode == Mode.KITCHEN:

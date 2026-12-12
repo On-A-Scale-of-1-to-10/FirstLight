@@ -117,6 +117,9 @@ func _setup_input() -> void:
 	_action("study", [KEY_B])
 	_action("flybox", [KEY_F])
 	_action("sit", [KEY_T])
+	_action("view", [KEY_V])
+	_action("smoke", [KEY_C])
+	_action("sip", [KEY_E, KEY_X])
 
 
 func _action(action_name: String, keys: Array, mouse_button: int = -1) -> void:
