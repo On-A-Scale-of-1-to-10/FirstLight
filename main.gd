@@ -66,7 +66,7 @@ func _ready() -> void:
 		if OS.is_debug_build():
 			# test fixtures: jump into the middle of a scene for screenshots
 			var dev := {}
-			for key in ["brew", "step", "mphase", "vehicle", "view", "cop", "stop", "hat", "sky", "route", "el", "tab"]:
+			for key in ["brew", "step", "mphase", "vehicle", "view", "cop", "stop", "hat", "sky", "route", "el", "tab", "knot", "kstep"]:
 				var dv = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
 				if dv is String and dv != "":
 					dev[key] = dv
@@ -139,6 +139,7 @@ func _setup_input() -> void:
 	_action("study", [KEY_B])
 	_action("flybox", [KEY_F])
 	_action("sit", [KEY_T])
+	_action("knot", [KEY_K])
 	_action("view", [KEY_V])
 	_action("smoke", [KEY_C])
 	_action("sip", [KEY_E, KEY_X])

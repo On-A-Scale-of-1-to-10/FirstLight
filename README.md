@@ -43,6 +43,13 @@ committing to an art pipeline.
 | Space, Left / Right | next station (including static and off), radio volume |
 | C | take a drag of the cigarette (lights another when it's burned out) |
 | E or X | sip the coffee in the cupholder |
+| **Tying knots** | |
+| F, pick a fly | opens the knot close-up |
+| K | add fresh tippet (double surgeon's knot) |
+| mouse / arrows, Space | steady the tag end and push it through the eye |
+| Left / Right | twist the wraps |
+| Space (timed), E, hold Space | pass through loops as they open, wet it, cinch it, trim |
+| Tab / Esc | quick tie / tie it later |
 | H | toggle hints |
 
 ## The morning
@@ -58,6 +65,16 @@ Then the morning is yours, with no clock:
 - **Check the forecast and the gauges** on a tablet. You get the forecast for Roscoe, Ennis or Maupin (sky, highs and lows, wind, hour by hour) and a 7-day hydrograph for the USGS gauge near each river, compared with its median. The readings are simulated, but they're real for the day: high water runs faster and off-color, low water is clear and spooky, and overcast or drizzle makes hatches last longer. Drizzle and fog also show up at the river.
 - **Fill a second cup for the road**, or don't, and the cupholder stays empty.
 - **Pick a hat** from the pegs by the door: dad hat, floppy bucket hat, trucker snapback, Euro punk flat-brim, wide-brim straw, wool watch cap, tweed flat cap, or none. It's on your head at the river, in the driver's seat, and (as the brim at the top of your view) in the cab.
+
+## Tying knots
+Picking a fly from the box opens a close-up of your hands' work (no hands drawn, just the line and the fly). It's drawn like a knot diagram coming to life:
+- **Improved clinch knot** for dry flies and nymphs: thread the eye, twist five turns, go back through the little loop, through the big loop, wet it, cinch it down, trim the tag.
+- **Non-slip loop knot** for streamers: tie a loose overhand, thread the eye, back through the overhand, four turns, back in from the other side, then cinch it so the streamer swims on a little open loop.
+- **Double surgeon's knot** (press **K**) for fresh tippet on the leader: lay them side by side, loop both, pass through twice, pull all four ends, and trim both tags.
+
+The tag end trembles a little, less when your morning was calm. Loops ease open and shut, so you pass the tag through when they're open. A wet knot cinches smoothly with a steady pull. A dry one grabs and heats, so you have to ease off. Every tie uses up a bit of tippet, so add more when it runs short.
+
+Good knots hold a little more pressure when a big fish leans on them. A sloppy knot can give, leaving that telltale curly pigtail. After a snag or a break-off there's nothing on the end until you retie. **Tab** quick-ties an average knot if you'd rather just fish.
 
 ## The drive (slow TV)
 At the fork you choose how long the morning lasts: the **highway** (about a minute),

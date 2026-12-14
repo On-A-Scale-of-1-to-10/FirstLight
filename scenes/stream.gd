@@ -14,7 +14,7 @@ extends GameScene
 ##              too far ahead drags them off the bottom, behind leaves slack
 ##              and you can't see the sighter twitch. Set on the twitch.
 
-enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX, SIT }
+enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX, SIT, KNOT }
 
 const A := 0.85
 const OX := 182.9
@@ -131,6 +131,14 @@ var rng := RandomNumberGenerator.new()
 # flies + hatches
 var fly_id := "adams"
 var last_fly := ["adams", "bugger", "hares_ear"]
+# knots: tied last night at the kitchen table, so decent to start
+var knot: KnotGame = null
+var knot_q := [0.8, 0.8, 0.8]     # fly knot per rig
+var tippet_q := 0.8               # the surgeon's knot to the leader
+var tippet_in := 30.0             # inches of tippet left
+var pending_fly: Dictionary = {}
+var pending_line := ""
+var needs_retie := false
 var fly_mult := 1.0
 var food_base: Dictionary = {}
 var hatches: Array = []
@@ -183,6 +191,14 @@ func _ready() -> void:
 		reach.flow = clampf(0.75 + 0.25 * ratio, 0.85, 1.25)
 		reach.stain = clampf((ratio - 1.4) / 0.9, 0.0, 0.8)
 	hat_id = str(st.get("hat", "dad"))
+	var dev: Dictionary = st.get("dev", {})
+	if dev.has("knot"):
+		var kk: String = dev["knot"]
+		knot = KnotGame.new(kk, "" if kk == "surgeon" else ("bugger" if kk == "loop" else "adams"), calm)
+		knot.debug_skip(int(dev.get("kstep", "0")))
+		pending_fly = {} if kk == "surgeon" else Bugs.fly("bugger" if kk == "loop" else "adams")
+		pending_line = "TIED ON."
+		state = S.KNOT
 	water_tex = reach.bake()
 	rig = int(spot["best"])
 	fly_id = last_fly[rig]
@@ -499,6 +515,7 @@ func _process(delta: float) -> void:
 		S.PICKUP: _st_pickup(delta)
 		S.ROCK, S.STUDY, S.BOX: _st_overlay(delta)
 		S.SIT: _st_sit(delta)
+		S.KNOT: _st_knot(delta)
 	cam = lerpf(cam, angler.x - 250.0, minf(1.0, delta * 3.0))
 	cam_y = lerpf(cam_y, reach.warp_y(angler.x, angler.y) - angler.y, minf(1.0, delta * 3.0))
 	fg.queue_redraw()
@@ -630,6 +647,15 @@ func _st_ready(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("sit"):
 		_begin_sit()
+		return
+	if Input.is_action_just_pressed("knot"):
+		knot = KnotGame.new("surgeon", "", calm)
+		pending_fly = {}
+		_set_state(S.KNOT)
+		return
+	if Input.is_action_just_pressed("act") and needs_retie:
+		_say("NOTHING ON THE END. TIE ON A FLY.", 2.4)
+		_open_overlay(S.BOX)
 		return
 	if Input.is_action_just_pressed("act"):
 		_begin_backcast(air_pts)
@@ -1261,7 +1287,7 @@ func _st_fight(delta: float) -> void:
 	if synth():
 		synth().reel_rate = (18.0 if reeling else 0.0) + (power * 30.0 if not reeling else 0.0)
 
-	if f["tension"] > 1.0:
+	if f["tension"] > _knot_limit():
 		f["over_t"] += delta
 	else:
 		f["over_t"] = maxf(0.0, f["over_t"] - delta)
@@ -1269,7 +1295,11 @@ func _st_fight(delta: float) -> void:
 		if synth():
 			synth().reel_rate = 0.0
 			synth().tick()
-		_say("SNAP. TOO MUCH PRESSURE. IT'S OKAY.", 3.0)
+		if knot_q[rig] < 0.6 or tippet_q < 0.55:
+			_say("THE KNOT GAVE. A LITTLE PIGTAIL ON THE TIPPET. RETIE (F).", 3.6)
+		else:
+			_say("SNAP. TOO MUCH PRESSURE. IT'S OKAY. RETIE (F).", 3.6)
+		needs_retie = true
 		if not rise_fish.is_empty():
 			_spook(rise_fish)
 		air_pts = _ready_line()
@@ -1340,6 +1370,8 @@ func _draw_fg() -> void:
 		_draw_card(ci)
 	if state in [S.ROCK, S.STUDY, S.BOX]:
 		_draw_overlay(ci)
+	if state == S.KNOT and knot:
+		knot.draw(ci, clampf(sky_p, 0.0, 1.0))
 	if state == S.SIT:
 		_draw_sit_fade(ci)
 	if unfade > 0.0:
@@ -1509,7 +1541,8 @@ func _snag_check(p: Vector2, depth01: float, delta: float) -> bool:
 	if depth01 < 0.5 or reach.log_dist(p) > 4.0:
 		return false
 	if rng.randf() < delta * 1.1 * depth01:
-		_say("SNAGGED ON THE LOG. YOU BREAK OFF AND RETIE.", 2.8)
+		_say("SNAGGED ON THE LOG. BROKE OFF. TIE ON ANOTHER (F).", 3.2)
+		needs_retie = true
 		if synth():
 			synth().tick()
 		air_pts = _nymph_line3() if rig == Rivers.NYMPH else _drift_line3()
@@ -1839,7 +1872,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	if show_hints:
 		var h := ""
 		match state:
-			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  HOLD SPACE CAST  R ROCK  B BUGS  F FLY BOX  T SIT A WHILE  ESC MAP"
+			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  SPACE CAST  R ROCK  B BUGS  F FLY BOX  K TIPPET  T SIT  ESC MAP"
 			S.BACKCAST: h = "LET IT UNROLL BEHIND YOU... LET GO AS IT STRAIGHTENS"
 			S.DRIFT: h = "A/D MEND UP / DOWNSTREAM   SPACE PICK UP AND RECAST"
 			S.STRIP: h = "TAP SPACE TO STRIP, THEN PAUSE   A/D MEND   HOLD SPACE RECAST"
@@ -2130,11 +2163,9 @@ func _st_overlay(delta: float) -> void:
 		_set_state(S.READY)
 
 
-func _tie_on(f: Dictionary) -> void:
+## Picking a fly in the box opens the knot close-up; the fly is on once it's tied.
+func _tie_on(f: Dictionary, instant := false) -> void:
 	var prev_state := state
-	fly_id = f["id"]
-	rig = int(f["method"])
-	last_fly[rig] = fly_id
 	var line := "TIED ON A %s #%d." % [f["name"], f["hook"]]
 	if prev_state == S.ROCK and f["method"] != Rivers.DRY:
 		line += "  " + Bugs.verdict(Bugs.score_food(f, _rock_counts()))
@@ -2144,10 +2175,60 @@ func _tie_on(f: Dictionary) -> void:
 			line += "  " + Bugs.verdict(Bugs.score(f, h["bug"]))
 		else:
 			line += "  NOT MUCH IN THE AIR YET."
+	if instant:
+		_finish_tie(f, line, 0.75)
+		return
+	pending_fly = f
+	pending_line = line
+	knot = KnotGame.new("loop" if int(f["method"]) == Rivers.STREAMER else "clinch", f["id"], calm)
+	_set_state(S.KNOT)
+
+
+func _finish_tie(f: Dictionary, line: String, q: float) -> void:
+	fly_id = f["id"]
+	rig = int(f["method"])
+	last_fly[rig] = fly_id
+	knot_q[rig] = q
+	needs_retie = false
+	tippet_in = maxf(6.0, tippet_in - 2.5)
+	if tippet_in < 18.0:
+		line += "  TIPPET'S GETTING SHORT (K)."
 	_say(line, 3.4)
 	if synth():
 		synth().tick()
+	air_pts = _ready_line()
 	_set_state(S.READY)
+
+
+func _st_knot(delta: float) -> void:
+	_aim_rod(target - hand2, E_READY, delta, 3.0)
+	var res := knot.update(delta, get_global_mouse_position(), mouse_aim, synth())
+	if res == "":
+		return
+	if res == "cancel":
+		knot = null
+		if pending_fly.is_empty():
+			_set_state(S.READY)
+		else:
+			_open_overlay(S.BOX)
+		return
+	var q := knot.quality
+	var kname := knot.knot_name()
+	knot = null
+	if pending_fly.is_empty():
+		tippet_q = q
+		tippet_in = 30.0
+		_say("FRESH TIPPET. %s, %d%%." % [kname, int(round(q * 100.0))], 3.0)
+		_set_state(S.READY)
+	else:
+		_finish_tie(pending_fly, pending_line + ("" if res == "quick" else "  KNOT %d%%." % int(round(q * 100.0))), q)
+		pending_fly = {}
+
+
+## How hard a fish can pull before something gives: the knots matter.
+func _knot_limit() -> float:
+	var short := clampf((tippet_in - 8.0) / 12.0, 0.0, 1.0)
+	return lerpf(0.86, 1.05, knot_q[rig]) * lerpf(0.93, 1.02, tippet_q) * lerpf(0.94, 1.0, short)
 
 
 func _rock_counts() -> Dictionary:
