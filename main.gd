@@ -4,6 +4,7 @@ extends Node
 ## the morning (how good the espresso was -> how calm your hands are).
 
 const SCENES := {
+	"night": preload("res://scenes/night.gd"),
 	"title": preload("res://scenes/title.gd"),
 	"morning": preload("res://scenes/morning.gd"),
 	"drive": preload("res://scenes/drive.gd"),
@@ -26,7 +27,8 @@ func _ready() -> void:
 	_setup_input()
 	var drng := RandomNumberGenerator.new()
 	drng.randomize()
-	state["day"] = Kit.make_day(drng)
+	state["date"] = Season.tomorrow()
+	state["day"] = Kit.make_day(drng, int(state["date"]["month"]))
 	world = Node2D.new()
 	add_child(world)
 
@@ -66,7 +68,7 @@ func _ready() -> void:
 		if OS.is_debug_build():
 			# test fixtures: jump into the middle of a scene for screenshots
 			var dev := {}
-			for key in ["brew", "step", "mphase", "vehicle", "view", "cop", "stop", "hat", "sky", "route", "el", "tab", "knot", "kstep"]:
+			for key in ["brew", "step", "mphase", "vehicle", "view", "cop", "stop", "hat", "sky", "route", "el", "tab", "knot", "kstep", "rain", "rest", "nview", "tstep"]:
 				var dv = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
 				if dv is String and dv != "":
 					dev[key] = dv

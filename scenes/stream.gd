@@ -14,7 +14,7 @@ extends GameScene
 ##              too far ahead drags them off the bottom, behind leaves slack
 ##              and you can't see the sighter twitch. Set on the twitch.
 
-enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX, SIT, KNOT }
+enum S { READY, BACKCAST, FORWARD, LAYDOWN, DRIFT, STRIP, NYMPH, TAKE, FIGHT, LANDED, RELEASE, PICKUP, ROCK, STUDY, BOX, SIT, KNOT, REST, VIEW }
 
 const A := 0.85
 const OX := 182.9
@@ -170,6 +170,22 @@ var unfade := 0.0
 
 
 var day: Dictionary = {}
+const BRIDGES := {"beaverkill": "THE COVERED BRIDGE", "madison": "VARNEY BRIDGE", "deschutes": "THE MAUPIN BRIDGE"}
+# the season, and what you tied last night
+var month := 6
+var tied: Dictionary = {}
+var tied_ok := {}
+# taking a break: the menu, and whichever quiet view you're in
+var rest_sel := 0
+var rest_items: Array = []
+var view_obj = null
+var view_kind := ""
+var ate := false
+# weather that comes through
+var rain_at := -1.0
+var rain_end := -1.0
+var raining := false
+var rain_k := 0.0
 var hat_id := "dad"
 var rain: Array = []
 
@@ -202,17 +218,36 @@ func _ready() -> void:
 	water_tex = reach.bake()
 	rig = int(spot["best"])
 	fly_id = last_fly[rig]
-	food_base = Bugs.RIVER_FOOD[river["id"]]["food"]
-	var hl: Array = (Bugs.RIVER_FOOD[river["id"]]["hatches"] as Array).duplicate()
-	for i in hl.size():
-		var j := rng.randi() % hl.size()
-		var tmp = hl[i]
-		hl[i] = hl[j]
-		hl[j] = tmp
+	month = int((st.get("date", Season.tomorrow()) as Dictionary)["month"])
+	food_base = Season.food(river["id"], month, Bugs.RIVER_FOOD[river["id"]]["food"])
+	var pool := Season.hatch_pool(river["id"], month)
+	var hl: Array = []
+	for k in 4:
+		hl.append(pool[rng.randi() % pool.size()])
+	tied = st.get("tied", {})
+	for id in tied:
+		var tf := Bugs.fly(id)
+		var ok := (tf["match"] as Array).is_empty() or int(tf["method"]) == Rivers.STREAMER
+		for b in tf["match"]:
+			if Season.chart(river["id"], month).has(b) and Season.size_ok(b, int(tied[id]["hook"])):
+				ok = true
+		tied_ok[id] = ok
+	var sky_name := str(day.get("sky", ""))
+	if sky_name == "DRIZZLE" or (sky_name in ["HIGH OVERCAST", "FOG THEN SUN"] and rng.randf() < 0.4) or (sky_name == "CLEAR" and rng.randf() < 0.1):
+		rain_at = rng.randf_range(150.0, 330.0)
+	if dev.has("rain"):
+		rain_at = 3.0
+	if dev.has("rest"):
+		_open_view.call_deferred(str(dev["rest"]))
+		if dev["rest"] == "truck":
+			raining = true
+			rain_k = 1.0
+			rain_end = 9999.0
 	var t0 := rng.randf_range(45.0, 100.0)
 	var hatch_mult := 1.0
 	match str(day.get("sky", "")):
 		"HIGH OVERCAST", "DRIZZLE": hatch_mult = 1.3
+		"FLURRIES": hatch_mult = 1.15
 		"CLEAR": hatch_mult = 0.85
 	for k in 4:
 		var dur := rng.randf_range(170.0, 260.0) * hatch_mult
@@ -483,6 +518,7 @@ func _process(delta: float) -> void:
 	else:
 		set_sky(sky, sky_p)
 	unfade = maxf(0.0, unfade - delta)
+	_weather(delta)
 	if Input.is_action_just_pressed("hints"):
 		show_hints = not show_hints
 	if Input.is_action_just_pressed("back") and state in [S.READY, S.PICKUP]:
@@ -516,6 +552,8 @@ func _process(delta: float) -> void:
 		S.ROCK, S.STUDY, S.BOX: _st_overlay(delta)
 		S.SIT: _st_sit(delta)
 		S.KNOT: _st_knot(delta)
+		S.REST: _st_rest(delta)
+		S.VIEW: _st_view(delta)
 	cam = lerpf(cam, angler.x - 250.0, minf(1.0, delta * 3.0))
 	cam_y = lerpf(cam_y, reach.warp_y(angler.x, angler.y) - angler.y, minf(1.0, delta * 3.0))
 	fg.queue_redraw()
@@ -646,7 +684,7 @@ func _st_ready(delta: float) -> void:
 		_open_overlay(S.BOX)
 		return
 	if Input.is_action_just_pressed("sit"):
-		_begin_sit()
+		_open_rest()
 		return
 	if Input.is_action_just_pressed("knot"):
 		knot = KnotGame.new("surgeon", "", calm)
@@ -1343,6 +1381,15 @@ func _st_release(delta: float) -> void:
 # =================================================================== drawing
 func _draw_fg() -> void:
 	var ci := fg
+	if state == S.VIEW and view_obj:
+		var vg := clampf((sky_p - 0.5) / 0.6, 0.0, 1.0)
+		if view_kind == "truck":
+			view_obj.draw(ci, vg, Kit.VEHICLES[int(game_state().get("vehicle", 0))]["id"], str(game_state().get("hat", "dad")))
+		else:
+			view_obj.draw(ci, vg)
+		if unfade > 0.0:
+			ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.01, 0.04, unfade))
+		return
 	if state == S.SIT and sit_phase >= 1 and not (sit_phase == 2 and sit_t > 1.2):
 		_draw_sit(ci)
 		_draw_sit_fade(ci)
@@ -1372,6 +1419,8 @@ func _draw_fg() -> void:
 		_draw_overlay(ci)
 	if state == S.KNOT and knot:
 		knot.draw(ci, clampf(sky_p, 0.0, 1.0))
+	if state == S.REST:
+		_draw_rest(ci)
 	if state == S.SIT:
 		_draw_sit_fade(ci)
 	if unfade > 0.0:
@@ -1872,7 +1921,7 @@ func _draw_hud(ci: CanvasItem) -> void:
 	if show_hints:
 		var h := ""
 		match state:
-			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  SPACE CAST  R ROCK  B BUGS  F FLY BOX  K TIPPET  T SIT  ESC MAP"
+			S.READY: h = "A/D WALK  MOUSE/WSQE AIM  SPACE CAST  R ROCK  B BUGS  F FLY BOX  K TIPPET  T TAKE A BREAK  ESC MAP"
 			S.BACKCAST: h = "LET IT UNROLL BEHIND YOU... LET GO AS IT STRAIGHTENS"
 			S.DRIFT: h = "A/D MEND UP / DOWNSTREAM   SPACE PICK UP AND RECAST"
 			S.STRIP: h = "TAP SPACE TO STRIP, THEN PAUSE   A/D MEND   HOLD SPACE RECAST"
@@ -1883,15 +1932,18 @@ func _draw_hud(ci: CanvasItem) -> void:
 
 
 func _draw_card(ci: CanvasItem) -> void:
-	var r := Rect2(110, 58, 260, 136)
+	var r := Rect2(100, 52, 280, 150)
 	panel(ci, r, 0.9)
 	var sp: Dictionary = Rivers.SPECIES[caught["species"]]
 	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 10, sp["name"], Color(1.0, 0.9, 0.78), 2)
 	_draw_trout(ci, Vector2(W / 2.0, r.position.y + 58), 84, sp, caught["seed"], 2)
 	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 98, "%d INCHES   %s" % [caught["inches"], caught["method"]], Color(0.95, 0.85, 0.85))
 	PixelFont.draw_centered(ci, W / 2.0, r.position.y + 108, "%s, %s" % [caught["spot"], caught["river"]], Color(0.8, 0.75, 0.8))
+	if st_t > 1.4:
+		var cl: String = Thoughts.CATCH[int(caught["seed"]) % Thoughts.CATCH.size()]
+		PixelFont.draw_centered(ci, W / 2.0, r.position.y + 122, cl, Color(1.0, 0.94, 0.86, clampf(st_t - 1.4, 0.0, 1.0)), 1, false)
 	if st_t > 0.6:
-		PixelFont.draw_centered(ci, W / 2.0, r.position.y + 121, "SPACE - LET IT GO", Color(0.6, 0.9, 0.72))
+		PixelFont.draw_centered(ci, W / 2.0, r.position.y + 136, "SPACE - LET IT GO", Color(0.6, 0.9, 0.72))
 
 
 func _draw_trout(ci: CanvasItem, c: Vector2, L: int, sp: Dictionary, seed: int, s: int) -> void:
@@ -1980,6 +2032,14 @@ func _food_at(x: float) -> Dictionary:
 
 
 func _fly_mult(at: Vector2) -> float:
+	var m := _fly_mult_base(at)
+	if tied.has(fly_id):
+		var q: float = tied[fly_id]["q"]
+		m *= (1.0 + 0.3 * q) if tied_ok.get(fly_id, false) else (0.92 + 0.1 * q)
+	return m * (1.0 - 0.4 * rain_k)
+
+
+func _fly_mult_base(at: Vector2) -> float:
 	var f := Bugs.fly(fly_id)
 	if f["method"] == Rivers.DRY:
 		var h := _hatch()
@@ -2313,11 +2373,15 @@ func _draw_flybox(ci: CanvasItem, k: float) -> void:
 			Bugs.draw_fly(ci, f, sr.get_center() + Vector2(0, -1), 1)
 			if f["id"] == fly_id:
 				ci.draw_rect(Rect2(sr.position + Vector2(2, 2), Vector2(3, 3)), Color(0.3, 0.7, 0.4))
+			if tied.has(f["id"]):
+				ci.draw_rect(Rect2(sr.end - Vector2(5, sr.size.y - 2), Vector2(3, 3)), Color(0.85, 0.2, 0.18))
 			if i == box_cur:
 				ci.draw_rect(Rect2(sr.position - Vector2(1, 1), sr.size + Vector2(2, 2)), Color(1, 0.85, 0.35), false, 2.0)
 	if box_cur < lst.size():
 		var f: Dictionary = lst[box_cur]
 		var nm := "%s  #%d" % [f["name"], f["hook"]]
+		if tied.has(f["id"]):
+			nm = "%s  #%d  - TIED LAST NIGHT" % [f["name"], int(tied[f["id"]]["hook"])]
 		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 23, nm, Color(0.15, 0.12, 0.16), 1, false)
 		PixelFont.draw_centered(ci, bx.get_center().x, bx.end.y - 14, Rivers.METHOD_NAMES[f["method"]], RIG_COL[f["method"]].darkened(0.45), 1, false)
 
@@ -2609,7 +2673,18 @@ func _draw_sit_fade(ci: CanvasItem) -> void:
 
 ## Soft rain on drizzly days, fog low over the water early on foggy ones.
 func _draw_weather(ci: CanvasItem) -> void:
+	if rain_k > 0.01:
+		ci.draw_rect(Rect2(0, 0, W, H), Color(0.10, 0.12, 0.16, 0.28 * rain_k))
+		for i in int(220 * rain_k):
+			var x := fposmod(Paint.h1(i * 3.1) * W + time * 30.0, W)
+			var y := fposmod(Paint.h1(i * 7.7) * H + time * 300.0 * (0.8 + 0.4 * Paint.h1(i)), H)
+			ci.draw_line(Vector2(x, y), Vector2(x - 2, y + 7), Color(0.85, 0.88, 1.0, 0.3))
 	match str(day.get("sky", "")):
+		"FLURRIES":
+			for i in 60:
+				var x := fposmod(Paint.h1(i * 3.1) * W + sin(time * 0.7 + i) * 14.0 + time * 6.0, W)
+				var y := fposmod(Paint.h1(i * 7.7) * H + time * 22.0 * (0.6 + 0.6 * Paint.h1(i)), H)
+				ci.draw_rect(Rect2(floorf(x), floorf(y), 1 + int(Paint.h1(i) * 1.5), 1 + int(Paint.h1(i) * 1.5)), Color(1, 1, 1, 0.75))
 		"DRIZZLE":
 			for i in 70:
 				var x := fposmod(Paint.h1(i * 3.1) * W + time * 14.0, W)
@@ -2622,3 +2697,121 @@ func _draw_weather(ci: CanvasItem) -> void:
 					var y := 80.0 + i * 22.0
 					var x := fposmod(time * (3.0 + i) + i * 90.0, W + 200.0) - 100.0
 					Paint.ellipse(ci, Vector2(x, y), 160, 10, Color(0.92, 0.88, 0.95, a))
+
+
+# ============================================================ taking a break
+func _open_rest() -> void:
+	rest_items = []
+	if raining:
+		rest_items.append({"id": "truck", "label": "WAIT OUT THE RAIN IN THE TRUCK"})
+	rest_items.append({"id": "sit", "label": "SIT AND THINK ABOUT DAD"})
+	rest_items.append({"id": "lunch", "label": "SIT ON THE TAILGATE A WHILE" if ate else "LUNCH ON THE TAILGATE"})
+	rest_items.append({"id": "bridge", "label": "WALK UP TO " + BRIDGES.get(river["id"], "THE BRIDGE")})
+	rest_items.append({"id": "back", "label": "BACK TO FISHING"})
+	rest_sel = 0
+	_set_state(S.REST)
+
+
+func _st_rest(_delta: float) -> void:
+	if Input.is_action_just_pressed("up"):
+		rest_sel = (rest_sel + rest_items.size() - 1) % rest_items.size()
+	elif Input.is_action_just_pressed("down"):
+		rest_sel = (rest_sel + 1) % rest_items.size()
+	elif Input.is_action_just_pressed("back") or Input.is_action_just_pressed("sit"):
+		_set_state(S.READY)
+	elif Input.is_action_just_pressed("act") and st_t > 0.2:
+		_open_view(rest_items[rest_sel]["id"])
+
+
+func _open_view(id: String) -> void:
+	var st := game_state()
+	match id:
+		"back":
+			_set_state(S.READY)
+			return
+		"sit":
+			_begin_sit()
+			return
+		"lunch":
+			view_obj = LunchView.new({"ate": ate, "vehicle": Kit.VEHICLES[int(st.get("vehicle", 0))]["id"], "river": river["name"]})
+		"bridge":
+			var h := _hatch()
+			var ph := _prehatch()
+			view_obj = BridgeView.new({"bridge": BRIDGES.get(river["id"], "THE BRIDGE"), "bug": h["bug"], "k": h["k"], "pre": ph["k"]})
+		"truck":
+			view_obj = TruckView.new({"reached_out": st.get("reached_out", "")})
+			if synth():
+				synth().set_mode(Synth.Mode.RADIO)
+				synth().parked = true
+				synth().radio_vol = 0.35
+	view_kind = id
+	unfade = 1.0
+	_set_state(S.VIEW)
+
+
+func _st_view(delta: float) -> void:
+	var res := ""
+	match view_kind:
+		"lunch":
+			res = view_obj.update(delta, synth())
+		"bridge":
+			var h := _hatch()
+			var ph := _prehatch()
+			view_obj.set_hatch(h["bug"] if h["k"] > 0.05 else ph["bug"], h["k"], ph["k"])
+			res = view_obj.update(delta, synth())
+		"truck":
+			if not raining:
+				view_obj.let_up()
+			res = view_obj.update(delta, get_global_mouse_position(), synth())
+	if res != "done":
+		return
+	if view_kind == "lunch" and not ate:
+		ate = true
+		var st := game_state()
+		st["calm"] = minf(1.0, float(st.get("calm", 0.6)) + 0.04)
+	if view_kind == "truck" and synth():
+		synth().parked = false
+		synth().set_mode(Synth.Mode.CREEK)
+	view_obj = null
+	view_kind = ""
+	unfade = 1.0
+	_set_state(S.READY)
+
+
+func _draw_rest(ci: CanvasItem) -> void:
+	var r := Rect2(140, 150, 200, 16 + rest_items.size() * 12)
+	panel(ci, r, 0.86)
+	for i in rest_items.size():
+		var on := i == rest_sel
+		var y := r.position.y + 8 + i * 12
+		if on:
+			ci.draw_rect(Rect2(r.position.x + 4, y - 2, r.size.x - 8, 10), Color(0.30, 0.24, 0.34, 0.9))
+		PixelFont.draw(ci, Vector2(r.position.x + 10, y), rest_items[i]["label"], Color(1, 0.95, 0.85) if on else Color(0.72, 0.65, 0.72), 1, false)
+
+
+# ================================================================ weather
+func _weather(delta: float) -> void:
+	if rain_at > 0.0 and time > rain_at and not raining:
+		raining = true
+		rain_at = -1.0
+		rain_end = time + rng.randf_range(170.0, 250.0)
+		_say("THE SKY OPENS UP.  (T) WAIT IT OUT IN THE TRUCK.", 4.5)
+	if raining:
+		rain_k = minf(1.0, rain_k + delta * 0.25)
+		if time > rain_end:
+			_end_rain()
+	else:
+		rain_k = maxf(0.0, rain_k - delta * 0.2)
+	if synth() and view_kind != "truck":
+		synth().rain = rain_k * 0.8
+
+
+func _end_rain() -> void:
+	raining = false
+	rain_end = -1.0
+	var c := Season.chart(river["id"], month)
+	var bug := "bwo" if c.has("bwo") else ("midge" if c.has("midge") else str(c.keys()[0]))
+	hatches.append({"bug": bug, "t0": time + 25.0, "t1": time + 260.0})
+	hatches.sort_custom(func(a, b): return a["t0"] < b["t0"])
+	if state != S.VIEW:
+		_say("IT'S LETTING UP. AFTER RAIN, WATCH THE SOFT WATER.", 4.0)

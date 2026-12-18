@@ -47,6 +47,14 @@ var reel_rate := 0.0
 var master := 0.8
 var calm_birds := false   # sitting by the river: more birdsong
 var radio_vol := 0.8      # the dashboard volume knob
+var parked := false       # radio on, engine off
+var night := false        # the kitchen at midnight
+var _clock_s := 0
+var rain := 0.0           # rain on the roof / on the water, 0..1
+var _rain_lp := 0.0
+var _rain_lp2 := 0.0
+var _drop := 0.0
+var _drop_ph := 0.0
 # kitchen: kettles, percolators, pours
 var boil := 0.0           # 0 quiet .. 1 rolling boil
 var perk := 0.0           # percolator: rate of the little burbles
@@ -221,15 +229,30 @@ func _process(delta: float) -> void:
 		_gain += (target - _gain) * 0.0003
 		var s := 0.0
 		if mode == Mode.RADIO:
-			s = _radio(inv) * radio_vol * 1.25 + _road()
+			s = _radio(inv) * radio_vol * 1.25 + (0.0 if parked else _road())
 		elif mode == Mode.CREEK:
 			s = _creek(inv)
 		elif mode == Mode.KITCHEN:
 			s = _kitchen(inv)
+		if rain > 0.01:
+			s += _rain(inv)
 		s = s * _gain + _fx(inv) * master
 		s = clampf(s, -1.0, 1.0)
 		buf[i] = Vector2(s, s)
 	_pb.push_buffer(buf)
+
+
+## Hiss for the sheet of it, and single drops ticking on the roof.
+func _rain(inv: float) -> float:
+	var n := randf() * 2.0 - 1.0
+	_rain_lp += 0.18 * (n - _rain_lp)
+	_rain_lp2 += 0.02 * (n - _rain_lp2)
+	if randf() < rain * 0.0016:
+		_drop = 0.25 + randf() * 0.35
+		_drop_ph = 0.0
+	_drop *= 0.9965
+	_drop_ph += inv * (900.0 + randf() * 600.0)
+	return (_rain_lp * 0.10 + _rain_lp2 * 0.25) * rain + sin(_drop_ph * TAU) * _drop * 0.05 * rain
 
 
 func _radio(inv: float) -> float:
@@ -311,7 +334,17 @@ func _creek(inv: float) -> float:
 
 
 func _kitchen(inv: float) -> float:
-	var s := _birds(inv, 1.5, 6.0) * 0.6 if calm_birds else _birds(inv, 5.0, 14.0) * 0.45
+	var s := 0.0
+	if night:
+		# no birds at this hour: the fridge, and the clock on the wall
+		s = sin(_t * TAU * 59.0) * 0.010 + sin(_t * TAU * 118.0) * 0.004
+		var sec := int(_t)
+		if sec != _clock_s:
+			_clock_s = sec
+			_pl_t = 0.0
+			_pl_amt = 0.05
+	else:
+		s = _birds(inv, 1.5, 6.0) * 0.6 if calm_birds else _birds(inv, 5.0, 14.0) * 0.45
 	if boil > 0.01:
 		_boil_lp += 0.25 * ((randf() * 2.0 - 1.0) - _boil_lp)
 		s += _boil_lp * boil * 0.12

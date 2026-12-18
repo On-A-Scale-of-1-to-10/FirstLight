@@ -1,9 +1,20 @@
-# First Light — a zen fly fishing morning (Godot 4.3 prototype)
+# First Light (Godot 4.3)
 
-Wake up at 5:12, pull a shot of espresso, drive the Tacoma (rod tubes on the roof)
-toward a purple sunrise with classic rock on the radio, then pick a named spot on one of
-three real rivers and fish it with a dry fly, a streamer or a euro nymph rig.
-You can also skip the morning and go straight to the water from the title screen.
+*Nothing is enough. You go anyway.*
+
+A slow fly fishing game about a man and the river his father taught him. It runs from the
+night before, at his old tying desk, through a 5 AM coffee and a long drive to the water.
+At the water it's casting, mending, hatches and fish, but just as much lunch alone on the
+tailgate, waiting out rain in the cab, and standing on a bridge counting trout the way
+his father used to.
+
+It's a fishing game. It's also about the quiet ways men carry things alone: the
+"fine, just busy," the unanswered texts, the habits that outlive the people who gave
+them to us, the trying anyway. Nothing in it is played for drama. The weight is in the
+small details.
+
+> If you're carrying something heavy, you don't have to carry it alone.
+> In the US, call or text **988** (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com.
 
 Everything is procedural: no image or audio files. All art is drawn in code at
 480x270 and scaled up with integer scaling. All sound is synthesized at runtime.
@@ -30,7 +41,7 @@ committing to an art pipeline.
 | R | flip a rock: the rock's underside in one hand, your fly box in the other |
 | B | watch the bugs in the air, fly box in hand |
 | F | just open the fly box |
-| T | sit a while on the bank (first person, slow sunrise, thoughts of Dad) |
+| T | take a break: sit and think about Dad, lunch on the tailgate, walk up to the bridge, or wait out the rain in the truck |
 | Esc or M | back to the map |
 | **In the kitchen** | |
 | Up / Down, Space | choose a brew method, then menu items |
@@ -52,6 +63,18 @@ committing to an art pipeline.
 | Tab / Esc | quick tie / tie it later |
 | H | toggle hints |
 
+## The night before
+Start from **THE NIGHT BEFORE** on the title screen. It's 11:48 PM at his old tying desk.
+- **The hatch chart on the wall**, in his handwriting: every bug each river sees, month by month, with the hook sizes and his pencil notes. The charts follow published regional hatch charts for the Catskills, the Madison and the lower Deschutes.
+- **His tying books**: a page for every pattern, with its recipe, what it imitates, whether it's on tomorrow's chart, and sometimes a note in pencil. Pick up to four and choose a hook size for each.
+- **The calendar**: the trip is tomorrow by your computer's clock. Flip it a week at a time to fish another season.
+- **The phone**: tomorrow's forecast and river gauge for wherever you're going. And a text from your brother, three weeks old. How you answer (or don't) comes back later.
+- **The vise**: tie each fly material by material, tail to eye: thread base, tail, body, rib, hackle, whip finish, cement. Rushed wraps break the thread. The finished fly shows faintly on the hook and fills in as you go.
+
+The flies you tie are in tomorrow's box (marked red, labeled "tied last night"). One tied in the right size for what's actually hatching fishes noticeably better than the store-bought one. One in the wrong size fishes a little worse.
+
+**Seasons.** Hatches, what the fish eat under the surface, temperatures and weather all follow the trip month. December on the Beaverkill is mostly midges, cold, and snow flurries. June on the Madison is salmonflies.
+
 ## The morning
 Choose how to make coffee. Every method is a few small hands-on steps:
 - **Espresso:** set the grinder dial fine and grind 18 g, tamp firm and level, then pull the shot and stop at 25-30 seconds as it turns blond.
@@ -65,6 +88,14 @@ Then the morning is yours, with no clock:
 - **Check the forecast and the gauges** on a tablet. You get the forecast for Roscoe, Ennis or Maupin (sky, highs and lows, wind, hour by hour) and a 7-day hydrograph for the USGS gauge near each river, compared with its median. The readings are simulated, but they're real for the day: high water runs faster and off-color, low water is clear and spooky, and overcast or drizzle makes hatches last longer. Drizzle and fog also show up at the river.
 - **Fill a second cup for the road**, or don't, and the cupholder stays empty.
 - **Pick a hat** from the pegs by the door: dad hat, floppy bucket hat, trucker snapback, Euro punk flat-brim, wide-brim straw, wool watch cap, tweed flat cap, or none. It's on your head at the river, in the driver's seat, and (as the brim at the top of your view) in the cab.
+
+## Taking a break (T at the river)
+- **Sit and think about Dad**: first person, the sun coming up, birdsong.
+- **Lunch on the tailgate**: the river below, a sandwich in wax paper and a second one you packed out of habit, his thermos, his chair set up beside the truck. E to eat, hold Space to pour, Up to check the phone (no service).
+- **Walk up to the bridge**: the Covered Bridge, Varney Bridge or the Maupin bridge. Look down at trout holding over the cobble. How they're feeding tells you what to tie on: hugging the bottom, flashing at nymphs, or rising. Space counts them, the way he did.
+- **Wait out the rain in the truck** (when it rains): drops gather and run down the windshield, the glass fogs (drag the mouse to wipe it), Space for the wipers, the radio low. If you wrote back to your brother last night, the phone lights up. After the rain, the olives often come off.
+
+Rain comes through on drizzly days and sometimes on gray ones. Fish go quiet while it pours.
 
 ## Tying knots
 Picking a fly from the box opens a close-up of your hands' work (no hands drawn, just the line and the fly). It's drawn like a knot diagram coming to life:

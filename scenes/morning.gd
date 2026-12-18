@@ -1359,6 +1359,12 @@ func _sky_icon(ci: CanvasItem, c: Vector2, sky_name: String) -> void:
 			ci.draw_circle(c + Vector2(6, -6), 8, sun.darkened(0.2))
 			Paint.ellipse(ci, c + Vector2(-2, 4), 16, 7, cloud)
 			Paint.ellipse(ci, c + Vector2(-6, -1), 8, 7, cloud)
+		"FLURRIES":
+			Paint.ellipse(ci, c, 16, 7, cloud.darkened(0.1))
+			Paint.ellipse(ci, c + Vector2(-4, -5), 8, 7, cloud.darkened(0.1))
+			for i in 6:
+				var dy := fmod(time * 8.0 + i * 5.0, 16.0)
+				ci.draw_rect(Rect2(c.x - 12 + i * 5 + sin(time + i) * 2.0, c.y + 8 + dy, 1, 1), Color(1, 1, 1))
 		"DRIZZLE":
 			Paint.ellipse(ci, c, 16, 7, cloud.darkened(0.2))
 			Paint.ellipse(ci, c + Vector2(-4, -5), 8, 7, cloud.darkened(0.2))

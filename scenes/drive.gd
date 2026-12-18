@@ -587,7 +587,7 @@ func _start_cop() -> void:
 		outcome = "THAT'S A $165 TICKET. THE TROUT AREN'T GOING ANYWHERE."
 		st["calm"] = maxf(0.3, float(st.get("calm", 0.6)) - 0.08)
 	cop_lines = ["LICENSE AND REGISTRATION, PLEASE.", "KNOW HOW FAST YOU WERE GOING?",
-		"ROD TUBES ON THE ROOF. HEADED FISHING?", outcome]
+		"ROD TUBES ON THE ROOF. HEADED FISHING?", "...YOU DOING OKAY?", "YOU SAY YOU'RE FINE. YOU'RE ALWAYS FINE.", outcome]
 	cop_line = 0
 	duration += 60.0
 	note = "LIGHTS IN THE MIRROR."
