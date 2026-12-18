@@ -58,7 +58,7 @@ const DAD_NOTES := {
 ## Written beside the patterns in his tying book.
 const BOOK_NOTES := {
 	"adams": "WHEN IN DOUBT. -D", "bwo_dry": "GO SMALLER THAN YOU THINK.", "sulphur_dry": "#16, NOT #14. TRUST ME.",
-	"red_quill": "THE HENDRICKSON. HIS FAVORITE.", "pmd_dry": "", "ehc": "SKITTER IT.",
+	"red_quill": "THE HENDRICKSON. BEST TWO WEEKS OF THE YEAR.", "pmd_dry": "", "ehc": "SKITTER IT.",
 	"stimi": "", "chubby": "UGLY. WORKS.", "gnat": "FOR THE IMPOSSIBLE ONES.",
 	"pt": "SAWYER'S FLY. TIE A HUNDRED.", "hares_ear": "MESSIER IS BETTER.", "frenchie": "",
 	"rockworm": "", "golden_n": "", "rubberlegs": "THE ONE THAT ALWAYS WORKS.", "zebra": "WINTER BREAD AND BUTTER.",

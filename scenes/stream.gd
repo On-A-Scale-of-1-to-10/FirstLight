@@ -2704,7 +2704,7 @@ func _open_rest() -> void:
 	rest_items = []
 	if raining:
 		rest_items.append({"id": "truck", "label": "WAIT OUT THE RAIN IN THE TRUCK"})
-	rest_items.append({"id": "sit", "label": "SIT AND THINK ABOUT DAD"})
+	rest_items.append({"id": "sit", "label": "SIT A WHILE"})
 	rest_items.append({"id": "lunch", "label": "SIT ON THE TAILGATE A WHILE" if ate else "LUNCH ON THE TAILGATE"})
 	rest_items.append({"id": "bridge", "label": "WALK UP TO " + BRIDGES.get(river["id"], "THE BRIDGE")})
 	rest_items.append({"id": "back", "label": "BACK TO FISHING"})

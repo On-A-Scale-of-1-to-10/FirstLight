@@ -4,11 +4,11 @@ class_name Kit
 ## real USGS gauges anglers check before driving out).
 
 const HATS := [
-	{"id": "dad", "name": "DAD HAT", "blurb": "FADED CANVAS. HIS FLY SHOP CLOSED IN '98. HE KEPT THE HAT.",
+	{"id": "dad", "name": "DAD HAT", "blurb": "FADED CANVAS. FROM A FLY SHOP THAT CLOSED IN '98.",
 		"col": Color(0.55, 0.52, 0.42), "trim": Color(0.40, 0.36, 0.30)},
-	{"id": "bucket", "name": "FLOPPY BUCKET HAT", "blurb": "SUN-BLEACHED. THREE OF HIS OLD FLIES STILL IN THE BAND.",
+	{"id": "bucket", "name": "FLOPPY BUCKET HAT", "blurb": "SUN-BLEACHED. THREE OLD FLIES IN THE BAND. NOT YOUR PATTERNS.",
 		"col": Color(0.62, 0.58, 0.40), "trim": Color(0.45, 0.40, 0.28)},
-	{"id": "trucker", "name": "TRUCKER SNAPBACK", "blurb": "A LEAPING TROUT ON THE PATCH. YOU BOUGHT TWO. HE WORE HIS ONCE.",
+	{"id": "trucker", "name": "TRUCKER SNAPBACK", "blurb": "A LEAPING TROUT ON THE PATCH. THERE WERE TWO OF THESE, ONCE.",
 		"col": Color(0.88, 0.86, 0.80), "trim": Color(0.22, 0.32, 0.30)},
 	{"id": "euro", "name": "EURO PUNK FLAT-BRIM", "blurb": "FLAT BILL. FOR A WHILE IT LET YOU FEEL LIKE SOMEONE ELSE.",
 		"col": Color(0.12, 0.12, 0.14), "trim": Color(0.95, 0.45, 0.18)},
@@ -16,7 +16,7 @@ const HATS := [
 		"col": Color(0.82, 0.70, 0.45), "trim": Color(0.30, 0.20, 0.16)},
 	{"id": "beanie", "name": "WOOL WATCH CAP", "blurb": "IT'S COLDER ON THE WATER THAN YOU EXPECT. IT ALWAYS IS.",
 		"col": Color(0.70, 0.22, 0.18), "trim": Color(0.55, 0.16, 0.14)},
-	{"id": "flat", "name": "TWEED FLAT CAP", "blurb": "TWEED. HIS. IT STILL SMELLS LIKE HIS TRUCK.",
+	{"id": "flat", "name": "TWEED FLAT CAP", "blurb": "TWEED. IT STILL SMELLS FAINTLY OF PIPE SMOKE.",
 		"col": Color(0.46, 0.40, 0.34), "trim": Color(0.36, 0.30, 0.26)},
 	{"id": "none", "name": "NO HAT", "blurb": "JUST THE MORNING ON YOUR HEAD.",
 		"col": Color(0, 0, 0, 0), "trim": Color(0, 0, 0, 0)},
@@ -24,14 +24,14 @@ const HATS := [
 
 const VEHICLES := [
 	{"id": "tacoma", "name": "NEW TACOMA", "blurb": "PAID OFF IN MARCH. THERE WAS NOBODY TO TELL."},
-	{"id": "oldtruck", "name": "OLD '87 PICKUP", "blurb": "300,000 MILES. HIS. YOU CAN'T BRING YOURSELF TO SELL IT."},
+	{"id": "oldtruck", "name": "OLD '87 PICKUP", "blurb": "300,000 MILES. THE SEAT IS WORN TO SOMEONE ELSE'S SHAPE."},
 	{"id": "subaru", "name": "SUBARU WAGON", "blurb": "THE DOG'S HAIR IS STILL IN THE BACK. THE DOG ISN'T."},
 	{"id": "van", "name": "OLD CAMPER VAN", "blurb": "YOU WERE GOING TO LIVE IN IT ONE SUMMER. TAPE DECK STILL WORKS."},
 ]
 
 const BREWS := [
 	{"id": "espresso", "name": "ESPRESSO", "blurb": "GRIND FINE, TAMP LEVEL, PULL 25-30 SECONDS. RITUALS HELP.", "cup": "demitasse"},
-	{"id": "perc", "name": "OLD SCHOOL PERCOLATOR", "blurb": "HIS. ON THE STOVE. KEEP IT PERKING GENTLY.", "cup": "enamel"},
+	{"id": "perc", "name": "OLD SCHOOL PERCOLATOR", "blurb": "DENTED. ON THE STOVE. KEEP IT PERKING GENTLY.", "cup": "enamel"},
 	{"id": "drip", "name": "DRIP MACHINE", "blurb": "FOLD A FILTER, FILL THE TANK, LISTEN TO SOMETHING WORK.", "cup": "diner"},
 	{"id": "press", "name": "FRENCH PRESS", "blurb": "KETTLE, BLOOM, STIR, FOUR MINUTES, PLUNGE SLOW.", "cup": "mug"},
 	{"id": "swill", "name": "SKIP IT. TRUCK STOP SWILL.", "blurb": "NO TIME. THERE'S A POT ON THE WARMER OFF EXIT 12.", "cup": "foam"},

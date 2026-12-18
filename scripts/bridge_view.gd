@@ -105,7 +105,7 @@ func update(delta: float, s: Synth) -> String:
 		for f in fish:
 			if not f["hidden"]:
 				seen += 1
-		count_line = "%s. HE'D HAVE SAID %s. THERE'S ALWAYS ONE YOU DON'T SEE." % [_word(seen), _word(seen + 1)]
+		count_line = "%s. %s, IF YOU COUNT IT THE OLD WAY. THERE'S ALWAYS ONE YOU DON'T SEE." % [_word(seen), _word(seen + 1)]
 	if Input.is_action_just_pressed("back") and t > 0.8:
 		return "done"
 	return ""

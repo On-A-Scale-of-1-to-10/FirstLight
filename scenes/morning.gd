@@ -395,7 +395,7 @@ func _step(delta: float) -> void:
 				s.boil = clampf(temp, 0.0, 1.0) * 0.7
 			if (pressed and strength > 0.15) or strength > 1.9:
 				var sc := clampf(1.0 - absf(strength - 1.0) * 1.3 - bitter, 0.0, 1.0)
-				var t := "OFF THE HEAT. " + ("BOILED HARD. BITTER." if bitter > 0.25 else ("STRONG AS DAD MADE IT." if strength > 0.85 and strength < 1.2 else ("PALE." if strength < 0.85 else "STEWED.")))
+				var t := "OFF THE HEAT. " + ("BOILED HARD. BITTER." if bitter > 0.25 else ("STRONG. THE OLD WAY." if strength > 0.85 and strength < 1.2 else ("PALE." if strength < 0.85 else "STEWED.")))
 				_done_step(sc, t)
 		"fold":
 			fold_m = fmod(step_t * 0.55, 1.0)

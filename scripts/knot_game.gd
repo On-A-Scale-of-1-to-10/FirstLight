@@ -54,7 +54,7 @@ const KNOTS := {
 	]},
 }
 
-const SIGN_OFFS := ["GIVE IT A TUG. IT HOLDS.", "NEAT AS DAD'S.", "GOOD ENOUGH FOR A BIG ONE.",
+const SIGN_OFFS := ["GIVE IT A TUG. IT HOLDS.", "NEAT. THE WAY YOU WERE SHOWN.", "GOOD ENOUGH FOR A BIG ONE.",
 	"SNUG. NO PIGTAIL.", "THE TAG SITS CLEAN."]
 
 var kind := "clinch"

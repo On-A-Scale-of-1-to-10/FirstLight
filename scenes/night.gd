@@ -58,10 +58,7 @@ func _ready() -> void:
 		"tie":
 			queue = [{"id": "bwo_dry", "hook": 20}]
 			tying = FlyTying.new(Bugs.fly("bwo_dry"), 20, 0.7)
-			for i in int(dev.get("tstep", "0")):
-				tying.si += 1
-				tying.reveal = float(tying.si - 1) / float(tying._mat_count()) * 0.96
-			tying._enter()
+			tying.debug_skip(int(dev.get("tstep", "0")))
 			_open(V.TIE)
 
 
@@ -69,7 +66,7 @@ func _build() -> void:
 	var st := game_state()
 	items = [
 		{"id": "chart", "label": "THE HATCH CHART ON THE WALL"},
-		{"id": "book", "label": "HIS TYING BOOKS"},
+		{"id": "book", "label": "THE TYING BOOKS"},
 		{"id": "cal", "label": "THE CALENDAR"},
 		{"id": "phone", "label": "THE PHONE" + ("  (1 UNREAD)" if not st.has("reached_out") else "")},
 		{"id": "tie", "label": "SIT DOWN AT THE VISE  (%d ON THE LIST)" % queue.size()},
@@ -168,7 +165,7 @@ func _desk() -> void:
 			_open(V.PHONE)
 		"tie":
 			if queue.is_empty():
-				note = "NOTHING ON THE LIST. PICK PATTERNS FROM HIS BOOKS FIRST."
+				note = "NOTHING ON THE LIST. PICK PATTERNS FROM THE BOOKS FIRST."
 				note_t = 3.0
 			else:
 				tie_i = 0
@@ -238,7 +235,7 @@ func _phone(back: bool) -> void:
 
 
 func _tie(delta: float) -> void:
-	var res := tying.update(delta, synth())
+	var res := tying.update(delta, get_global_mouse_position(), synth())
 	if res == "cancel":
 		tying = null
 		_open(V.DESK)
@@ -405,7 +402,7 @@ func _draw_chart(ci: CanvasItem) -> void:
 	var pencil := Color(0.35, 0.32, 0.30)
 	var rid := _river_id()
 	PixelFont.draw(ci, r.position + Vector2(12, 10), "< THE %s >" % Rivers.river(river)["name"], ink, 2)
-	PixelFont.draw(ci, r.position + Vector2(12, 26), "HATCHES BY MONTH. HIS HANDWRITING.", pencil, 1, false)
+	PixelFont.draw(ci, r.position + Vector2(12, 26), "HATCHES BY MONTH, IN PENCIL.", pencil, 1, false)
 	# which bugs this river ever sees
 	var bugs: Array = []
 	for m in range(1, 13):

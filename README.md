@@ -2,16 +2,16 @@
 
 *Nothing is enough. You go anyway.*
 
-A slow fly fishing game about a man and the river his father taught him. It runs from the
-night before, at his old tying desk, through a 5 AM coffee and a long drive to the water.
+A slow fly fishing game about a man and a river. It runs from the
+night before, at an old tying desk, through a 5 AM coffee and a long drive to the water.
 At the water it's casting, mending, hatches and fish, but just as much lunch alone on the
 tailgate, waiting out rain in the cab, and standing on a bridge counting trout the way
-his father used to.
+someone used to.
 
 It's a fishing game. It's also about the quiet ways men carry things alone: the
-"fine, just busy," the unanswered texts, the habits that outlive the people who gave
-them to us, the trying anyway. Nothing in it is played for drama. The weight is in the
-small details.
+"fine, just busy," the unanswered texts, the habits that outlive whoever gave them to
+us, the trying anyway. Nothing is spelled out. The weight is in small details: pencil
+in a margin, a second chair, a seat worn to someone else's shape.
 
 > If you're carrying something heavy, you don't have to carry it alone.
 > In the US, call or text **988** (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com.
@@ -41,7 +41,7 @@ committing to an art pipeline.
 | R | flip a rock: the rock's underside in one hand, your fly box in the other |
 | B | watch the bugs in the air, fly box in hand |
 | F | just open the fly box |
-| T | take a break: sit and think about Dad, lunch on the tailgate, walk up to the bridge, or wait out the rain in the truck |
+| T | take a break: sit a while, lunch on the tailgate, walk up to the bridge, or wait out the rain in the truck |
 | Esc or M | back to the map |
 | **In the kitchen** | |
 | Up / Down, Space | choose a brew method, then menu items |
@@ -64,12 +64,18 @@ committing to an art pipeline.
 | H | toggle hints |
 
 ## The night before
-Start from **THE NIGHT BEFORE** on the title screen. It's 11:48 PM at his old tying desk.
-- **The hatch chart on the wall**, in his handwriting: every bug each river sees, month by month, with the hook sizes and his pencil notes. The charts follow published regional hatch charts for the Catskills, the Madison and the lower Deschutes.
-- **His tying books**: a page for every pattern, with its recipe, what it imitates, whether it's on tomorrow's chart, and sometimes a note in pencil. Pick up to four and choose a hook size for each.
+Start from **THE NIGHT BEFORE** on the title screen. It's 11:48 PM at an old tying desk.
+- **The hatch chart on the wall**, in fading pencil: every bug each river sees, month by month, with the hook sizes and notes in the margins. The charts follow published regional hatch charts for the Catskills, the Madison and the lower Deschutes.
+- **The tying books**: a page for every pattern, with its recipe, what it imitates, whether it's on tomorrow's chart, and sometimes a note in pencil. Pick up to four and choose a hook size for each.
 - **The calendar**: the trip is tomorrow by your computer's clock. Flip it a week at a time to fish another season.
 - **The phone**: tomorrow's forecast and river gauge for wherever you're going. And a text from your brother, three weeks old. How you answer (or don't) comes back later.
-- **The vise**: tie each fly material by material, tail to eye: thread base, tail, body, rib, hackle, whip finish, cement. Rushed wraps break the thread. The finished fly shows faintly on the hook and fills in as you go.
+- **The vise**: tie each fly with the mouse, the way your hands would:
+  - **Wrap**: circle the mouse around the hook. Each circle lays a turn where you're circling, so drift along the shank as you go. Circle too hard and the thread breaks (click the hook to tie back on). The wrong way unwinds, and a nymph's wire rib has to go the other way.
+  - **Tails, wings, posts, legs**: drag the material out to the faint guide's length and angle, then let go.
+  - **Dubbing**: hold and scrub up and down the hanging thread to spin it on. Too much makes a fat body.
+  - **Hackle**: swipe down the stem to strip the fluff, then wrap it around the post or palmer it down the body in open spirals.
+  - **Finish**: whip finish at the head, pull it snug, then hold on the head for a drop of cement. Hold too long and you glue the eye shut.
+  - Your wraps build up on the hook as you go, then it settles into the finished fly. Keyboard works too (arrows wind, Space places), but the mouse is the point.
 
 The flies you tie are in tomorrow's box (marked red, labeled "tied last night"). One tied in the right size for what's actually hatching fishes noticeably better than the store-bought one. One in the wrong size fishes a little worse.
 
@@ -90,8 +96,8 @@ Then the morning is yours, with no clock:
 - **Pick a hat** from the pegs by the door: dad hat, floppy bucket hat, trucker snapback, Euro punk flat-brim, wide-brim straw, wool watch cap, tweed flat cap, or none. It's on your head at the river, in the driver's seat, and (as the brim at the top of your view) in the cab.
 
 ## Taking a break (T at the river)
-- **Sit and think about Dad**: first person, the sun coming up, birdsong.
-- **Lunch on the tailgate**: the river below, a sandwich in wax paper and a second one you packed out of habit, his thermos, his chair set up beside the truck. E to eat, hold Space to pour, Up to check the phone (no service).
+- **Sit a while**: first person, the sun coming up, birdsong.
+- **Lunch on the tailgate**: the river below, a sandwich in wax paper and a second one you packed out of habit, a thermos with someone else's initials, a second chair set up beside the truck. E to eat, hold Space to pour, Up to check the phone (no service).
 - **Walk up to the bridge**: the Covered Bridge, Varney Bridge or the Maupin bridge. Look down at trout holding over the cobble. How they're feeding tells you what to tie on: hugging the bottom, flashing at nymphs, or rising. Space counts them, the way he did.
 - **Wait out the rain in the truck** (when it rains): drops gather and run down the windshield, the glass fogs (drag the mouse to wipe it), Space for the wipers, the radio low. If you wrote back to your brother last night, the phone lights up. After the rain, the olives often come off.
 
@@ -227,7 +233,7 @@ Madison; caddis and salmonflies on the Deschutes. Each water type favors differe
 looking across the river: the far country of that river, the sun coming up over roughly four
 minutes, glitter on the water, mist burning off, birds crossing, the odd rise, your rod
 leaning beside you and the coffee steaming. The creek and birdsong come up. Every so often
-a quiet thought about Dad drifts by. The lines live in `scripts/thoughts.gd`, so put your
+a quiet thought drifts by. The lines live in `scripts/thoughts.gd`, so put your
 own words there. There's nothing to catch and nothing to do. Space or T gets you back up.
 
 **The take.** After the rise, wait a beat (~0.1 s), then lift. Too quick pulls it out of
