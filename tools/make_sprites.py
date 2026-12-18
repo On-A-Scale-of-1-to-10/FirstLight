@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 SS = 8
+HI = 1          # >1: close-up flies for the vise and the tying books, at HI px per unit
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "sprites")
 
 
@@ -46,10 +47,15 @@ def light(c, t=0.35):
 
 class Canvas:
     def __init__(self, w, h, seed=1):
-        self.w, self.h = w, h
-        self.surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w * SS, h * SS)
+        self.w, self.h = w * HI, h * HI
+        self.ss = SS if HI == 1 else 4
+        self.surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.w * self.ss, self.h * self.ss)
         self.c = cairo.Context(self.surf)
-        self.c.scale(SS, SS)
+        self.c.scale(self.ss * HI, self.ss * HI)
+        if HI > 1:
+            # finer strokes at close range: hackle and tail fibers stay thread-thin
+            raw = self.c.set_line_width
+            self.c.set_line_width = lambda w: raw(w * 0.55)
         self.c.set_line_cap(cairo.LINE_CAP_ROUND)
         self.c.set_line_join(cairo.LINE_JOIN_ROUND)
         self.r = random.Random(seed)
@@ -149,7 +155,7 @@ class Canvas:
                 r = r0 + (r1 - r0) * t + bulge * math.sin(t * math.pi)
                 self.line(x, y - r + 0.2, x - 0.3, y + r - 0.2, seg_c or dark(c, 0.4), 0.55, 0.85)
         if fuzz:
-            for i in range(int((x1 - x0) * 2.5)):
+            for i in range(int((x1 - x0) * (2.5 if HI == 1 else 7.0))):
                 t = self.r.random()
                 x = x0 + (x1 - x0) * t
                 r = r0 + (r1 - r0) * t + bulge * math.sin(t * math.pi)
@@ -158,6 +164,8 @@ class Canvas:
                           mix(c, self.r.choice([(0, 0, 0), (1, 1, 1)]), 0.25), 0.5, 0.9)
 
     def fibers(self, x, y, n, ang, spread, lmin, lmax, colors, w=0.55, droop=0.0, a=1.0):
+        if HI > 1:
+            n = int(n * 2.4) + 1
         for i in range(n):
             th = math.radians(ang + self.r.uniform(-spread, spread))
             L = self.r.uniform(lmin, lmax)
@@ -187,13 +195,19 @@ class Canvas:
     def pixels(self, thresh=0.42):
         self.surf.flush()
         stride = self.surf.get_stride()
-        buf = np.frombuffer(self.surf.get_data(), np.uint8).reshape(self.h * SS, stride // 4, 4)[:, : self.w * SS]
+        buf = np.frombuffer(self.surf.get_data(), np.uint8).reshape(self.h * self.ss, stride // 4, 4)[:, : self.w * self.ss]
         f = buf.astype(np.float32) / 255.0
-        blk = f.reshape(self.h, SS, self.w, SS, 4).mean(axis=(1, 3))
+        ss = self.ss
+        blk = f.reshape(self.h, ss, self.w, ss, 4).mean(axis=(1, 3))
         a = blk[..., 3]
         col = blk[..., [2, 1, 0]] / np.maximum(a[..., None], 1e-6)
-        col = np.clip(np.round(col * 64) / 64, 0, 1)
         out = np.zeros((self.h, self.w, 4), np.uint8)
+        if HI > 1:
+            # close-ups keep their soft edges and full color
+            out[..., :3] = (np.clip(col, 0, 1) * 255).astype(np.uint8)
+            out[..., 3] = (np.clip(a, 0, 1) * 255).astype(np.uint8)
+            return out
+        col = np.clip(np.round(col * 64) / 64, 0, 1)
         out[..., :3] = (col * 255).astype(np.uint8)
         out[..., 3] = np.where(a > thresh, 255, 0)
         return out
@@ -983,7 +997,32 @@ def tiny(arr, scale):
     return out
 
 
+def bare_hook(f):
+    """Just the hook, as it sits in the vise before anything's tied on."""
+    W, H = 44, 36
+    cv = Canvas(W, H)
+    tail_room = {"bugger": 15, "sculpin": 15, "cray": 11, "stone": 6}.get(f["kind"], 6)
+    S = min(SHANK[f["hook"]], W - tail_room - 4)
+    gap = S * 0.26 + 1.6
+    xb = (W - S - tail_room) / 2 + tail_room
+    y = 17 if f["method"] != "dry" else 20
+    cv.hook(xb + S, xb, y, gap)
+    return cv.pixels()
+
+
+def main_hi():
+    global HI
+    HI = 5
+    for f in FLIES:
+        save(fly(f), "flyhi_" + f["id"])
+        save(bare_hook(f), "hookhi_" + f["id"])
+    print("wrote close-up flies")
+
+
 def main():
+    if "--hi" in sys.argv:
+        main_hi()
+        return
     os.makedirs(OUT, exist_ok=True)
     sheet = []
     for f in FLIES:

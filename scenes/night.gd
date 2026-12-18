@@ -449,11 +449,9 @@ func _draw_book(ci: CanvasItem) -> void:
 	var lp := r.position + Vector2(14, 12)
 	PixelFont.draw(ci, lp, f["name"], ink, 2)
 	PixelFont.draw(ci, lp + Vector2(0, 16), ["DRY FLY", "STREAMER", "NYMPH"][int(f["method"])], Color(0.45, 0.40, 0.35), 1, false)
-	var tex := Bugs.tex("fly_" + f["id"])
+	var tex := Bugs.tex("flyhi_" + f["id"])
 	if tex:
-		ci.draw_set_transform(lp + Vector2(18, 28), 0.0, Vector2(4, 4))
-		ci.draw_texture(tex, Vector2.ZERO)
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_texture(tex, lp + Vector2(-8, 18))
 	var m: Array = f["match"]
 	var imit := "ATTRACTOR / SEARCHING PATTERN"
 	if m.size() > 0:

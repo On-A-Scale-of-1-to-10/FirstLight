@@ -220,57 +220,95 @@ func _say(text: String) -> void:
 
 
 # ================================================================== drawing
-func draw(ci: CanvasItem) -> void:
-	# lamp-lit close-up
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0.06, 0.045, 0.05))
-	Paint.glow(ci, Vector2(300, 110), 220, Color(1.0, 0.75, 0.45, 0.16), 8)
-	# the vise: jaws come in from the lower left, holding the hook at the bend
-	var e: Array = KnotGame.EYES.get(fly["id"], [36.0, 17.0])
+const SHANK := {20: 16, 18: 18, 16: 20, 14: 23, 12: 25, 10: 27, 8: 29, 6: 30, 4: 30}
+
+
+## Where things are on the hook, in screen pixels (same geometry as the sprites).
+func _geom() -> Dictionary:
+	var tail_room: float = {"bugger": 15, "sculpin": 15, "cray": 11, "stone": 6}.get(fly["kind"], 6)
+	var sh: float = minf(SHANK.get(int(fly["hook"]), 23), 44.0 - tail_room - 4.0)
+	var gap := sh * 0.26 + 1.6
+	var xb := (44.0 - sh - tail_room) / 2.0 + tail_room
+	var y := 17.0 if int(fly["method"]) != 0 else 20.0
+	var e: Array = KnotGame.EYES.get(fly["id"], [xb + sh + 0.9, y - 0.2])
 	var origin := EYE - Vector2(e[0], e[1]) * SC
-	var tex := Bugs.tex("fly_" + fly["id"])
-	var steel := Color(0.36, 0.36, 0.40)
-	Kit.fill(ci, PackedVector2Array([Vector2(60, 270), Vector2(110, 270), origin + Vector2(70, 120), origin + Vector2(58, 112)]), steel.darkened(0.3))
-	Kit.fill(ci, PackedVector2Array([origin + Vector2(40, 110), origin + Vector2(74, 110), origin + Vector2(80, 128), origin + Vector2(44, 132)]), steel)
-	ci.draw_line(origin + Vector2(40, 110), origin + Vector2(74, 110), Color(0.8, 0.8, 0.85), 1.0)
+	return {"origin": origin, "bend": origin + Vector2(xb - gap * 0.5, y + gap * 0.5) * SC,
+		"shank0": origin + Vector2(xb, y) * SC, "eye": EYE}
+
+
+func draw(ci: CanvasItem) -> void:
+	# lamp-lit close-up: a warm pool of light on a dark desk
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0.045, 0.035, 0.04))
+	for i in 24:
+		var k := i / 23.0
+		ci.draw_circle(Vector2(300, 100), lerpf(260.0, 20.0, k), Color(1.0, 0.74, 0.46, 0.012 + 0.006 * k))
+	var g := _geom()
+	var origin: Vector2 = g["origin"]
+	var bend: Vector2 = g["bend"]
+	# the vise: a stem rising from the desk, a collar, jaws tapering to the bend
+	var steel := Color(0.40, 0.41, 0.45)
+	var dark := Color(0.16, 0.16, 0.18)
+	var hi := Color(0.78, 0.80, 0.84)
+	var jaw_tip := bend + Vector2(2, 1)
+	var collar := Vector2(bend.x - 60, bend.y + 58)
+	ci.draw_rect(Rect2(collar.x - 7, collar.y, 14, H - collar.y), dark)
+	ci.draw_rect(Rect2(collar.x - 5, collar.y, 4, H - collar.y), steel)
+	ci.draw_rect(Rect2(collar.x - 4, collar.y, 1, H - collar.y), hi)
+	Kit.fill(ci, PackedVector2Array([collar + Vector2(-12, -6), collar + Vector2(12, -6), collar + Vector2(12, 8), collar + Vector2(-12, 8)]), steel.darkened(0.2))
+	ci.draw_line(collar + Vector2(-12, -6), collar + Vector2(12, -6), hi, 1.0)
+	var dirv := (jaw_tip - collar).normalized()
+	var nrm := dirv.orthogonal()
+	var jaw := PackedVector2Array([collar + nrm * 9.0, collar - nrm * 9.0, jaw_tip - nrm * 2.0, jaw_tip + nrm * 2.0])
+	Kit.fill(ci, jaw, steel)
+	Kit.fill(ci, PackedVector2Array([collar + nrm * 9.0, collar + nrm * 3.0, jaw_tip, jaw_tip + nrm * 2.0]), steel.lightened(0.12))
+	ci.draw_line(collar + nrm * 9.0, jaw_tip + nrm * 2.0, hi, 1.0)
+	ci.draw_line(collar + dirv * 30.0 + nrm * 6.0, collar + dirv * 30.0 - nrm * 6.0, dark, 1.0)   # the seam between the jaws
+	ci.draw_line(collar + dirv * 30.0, jaw_tip, dark, 1.0)
+	var lever := collar + dirv * 22.0
+	ci.draw_line(lever, lever + Vector2(-34, 22), steel.darkened(0.1), 3.0)
+	ci.draw_line(lever, lever + Vector2(-34, 22), hi, 1.0)
+	var hook := Bugs.tex("hookhi_" + fly["id"])
+	var tex := Bugs.tex("flyhi_" + fly["id"])
 	if tex:
 		var sz := tex.get_size()
-		ci.draw_set_transform(origin, 0.0, Vector2(SC, SC))
-		# the ghost of the finished fly
-		ci.draw_texture(tex, Vector2.ZERO, Color(0.55, 0.55, 0.60, 0.16))
-		# what's been tied so far, tail to eye
-		var rw := clampf(reveal, 0.0, 1.0) * sz.x
+		ci.draw_texture(tex, origin, Color(0.75, 0.72, 0.70, 0.13))   # the ghost of the finished fly
+		if hook:
+			ci.draw_texture(hook, origin)
+		var rw := floorf(clampf(reveal, 0.0, 1.0) * sz.x)
 		if rw > 0.5:
-			ci.draw_texture_rect_region(tex, Rect2(0, 0, rw, sz.y), Rect2(0, 0, rw, sz.y))
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# bare steel where nothing's tied yet
-		var shank_x0 := origin.x + reveal * sz.x * SC
-		if shank_x0 < EYE.x - 2:
-			ci.draw_line(Vector2(shank_x0, EYE.y + 2), EYE + Vector2(-3, 2), Color(0.70, 0.70, 0.75), 2.0)
-		ci.draw_arc(EYE, 4, 0, TAU, 16, Color(0.75, 0.75, 0.80), 1.5)
+			ci.draw_texture_rect_region(tex, Rect2(origin, Vector2(rw, sz.y)), Rect2(0, 0, rw, sz.y))
 		# the thread and bobbin, hanging from where you're working
 		var st := stage()
-		var wx := clampf(origin.x + maxf(reveal, 0.05) * sz.x * SC, origin.x + 40, EYE.x - 6)
+		var wx := clampf(origin.x + maxf(reveal, 0.05) * sz.x, (g["shank0"] as Vector2).x, EYE.x - 6)
 		if st[0] == "whip":
-			wx = EYE.x - 10
-		var swing := sin(t * 1.1) * 4.0
+			wx = EYE.x - 8
+		var swing := sin(t * 1.1) * 3.0
 		if st[1] == "wraps" and last_wrap >= 0.0:
-			swing += sin(minf(1.0, (t - last_wrap) * 4.0) * PI) * 10.0 * last_dir
-		var bob := Vector2(wx + swing, EYE.y + 80)
+			swing += sin(minf(1.0, (t - last_wrap) * 4.0) * PI) * 9.0 * last_dir
+		var top := Vector2(wx, EYE.y + 1)
+		var bob := Vector2(wx + swing, EYE.y + 46)
+		var thread := Color(0.80, 0.16, 0.14)
 		if snap_t <= 0.0:
-			ci.draw_line(Vector2(wx, EYE.y + 4), bob, Color(0.85, 0.20, 0.18, 0.9), 1.0)
-			ci.draw_rect(Rect2(bob.x - 3, bob.y, 6, 10), Color(0.80, 0.80, 0.84))
-			ci.draw_rect(Rect2(bob.x - 1, bob.y + 10, 2, 18), Color(0.55, 0.55, 0.60))
+			ci.draw_line(top, bob, thread, 1.0)
+			# bobbin: a steel tube and the spool behind it
+			ci.draw_line(bob, bob + Vector2(swing * 0.05, 16), Color(0.70, 0.70, 0.74), 2.0)
+			Kit.fill(ci, PackedVector2Array([bob + Vector2(-6, 16), bob + Vector2(6, 16), bob + Vector2(6, 26), bob + Vector2(-6, 26)]), thread.darkened(0.25))
+			ci.draw_line(bob + Vector2(-6, 18), bob + Vector2(6, 18), thread.lightened(0.2), 1.0)
+			ci.draw_line(bob + Vector2(-8, 15), bob + Vector2(-8, 28), Color(0.60, 0.60, 0.64), 1.0)
+			ci.draw_line(bob + Vector2(8, 15), bob + Vector2(8, 28), Color(0.60, 0.60, 0.64), 1.0)
 		else:
-			ci.draw_line(Vector2(wx, EYE.y + 4), Vector2(wx - 4, EYE.y + 20), Color(0.85, 0.20, 0.18, 0.9), 1.0)
+			ci.draw_line(top, top + Vector2(-3, 14), thread, 1.0)
 		if st[1] == "measure":
 			var mlen := measure * 90.0
 			var target := 0.62 * 90.0
-			var y := EYE.y - (18.0 if st[0] in ["post", "wing"] else -2.0)
-			var from := Vector2(wx, y)
-			var dirv := Vector2(-1, 0) if not st[0] in ["post", "wing"] else Vector2(-0.4, -1).normalized()
-			ci.draw_line(from, from + dirv * mlen, Color(0.85, 0.80, 0.70), 2.0)
-			var tp := from + dirv * target
-			ci.draw_line(tp + dirv.orthogonal() * 5.0, tp - dirv.orthogonal() * 5.0, Color(0.55, 0.92, 0.62, 0.6), 1.0)
+			var up: bool = st[0] in ["post", "wing"]
+			var from := Vector2(wx, EYE.y - (10.0 if up else 0.0))
+			var mdir := Vector2(-0.35, -1).normalized() if up else Vector2(-1, 0)
+			for k in 5:
+				var off := mdir.orthogonal() * (k - 2) * 0.8
+				ci.draw_line(from + off, from + off + mdir * mlen * (0.92 + 0.02 * k), Color(0.86, 0.80, 0.68, 0.8), 1.0)
+			var tp := from + mdir * target
+			ci.draw_line(tp + mdir.orthogonal() * 6.0, tp - mdir.orthogonal() * 6.0, Color(0.55, 0.92, 0.62, 0.7), 1.0)
 	_ui(ci)
 
 
